@@ -1,0 +1,2602 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>猫咪生活报 · 店铺数据看板</title>
+<script>
+// 本地优先 + CDN 回退加载机制
+function loadScripts(scripts) {
+  function tryLoad(idx) {
+    if (idx >= scripts.urls.length) {
+      console.error('全部加载源失败: ' + scripts.name);
+      scripts.failed = true;
+      checkAll();
+      return;
+    }
+    var s = document.createElement('script');
+    s.src = scripts.urls[idx];
+    var done = false;
+    var timeout = setTimeout(function() {
+      if (!done && !scripts.success) {
+        done = true;
+        console.warn(scripts.name + ' 超时(8s)，尝试下一个: ' + scripts.urls[idx]);
+        tryLoad(idx + 1);
+      }
+    }, 8000);
+    s.onload = function() {
+      clearTimeout(timeout);
+      if (!done && !scripts.success) {
+        done = true;
+        scripts.success = true;
+        console.log(scripts.name + ' 加载成功: ' + scripts.urls[idx]);
+        checkAll();
+      }
+    };
+    s.onerror = function() {
+      clearTimeout(timeout);
+      if (!done && !scripts.success) {
+        done = true;
+        console.warn(scripts.name + ' 失败，尝试下一个: ' + scripts.urls[idx]);
+        tryLoad(idx + 1);
+      }
+    };
+    document.head.appendChild(s);
+  }
+  scripts.tryLoad = function() { tryLoad(0); };
+  scripts.success = false;
+  scripts.failed = false;
+  return scripts;
+}
+var allScripts = [];
+function checkAll() {
+  var allDone = allScripts.every(function(s) { return s.success || s.failed; });
+  if (!allDone) return;
+  var allSuccess = allScripts.every(function(s) { return s.success; });
+  if (allSuccess) {
+    console.log('所有依赖库加载完成');
+    if (typeof onLibsReady === 'function') onLibsReady();
+  } else {
+    var failed = allScripts.filter(function(s) { return !s.success; }).map(function(s) { return s.name; });
+    console.error('部分库加载失败:', failed.join(', '));
+    if (typeof onLibsError === 'function') onLibsError(failed);
+  }
+}
+var xlsxScript = loadScripts({
+  name: 'SheetJS',
+  urls: [
+    'assets/xlsx.full.min.js',
+    'https://cdn.bootcdn.net/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+    'https://cdn.staticfile.org/xlsx/0.18.5/xlsx.full.min.js',
+    'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+    'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js'
+  ]
+});
+var chartScript = loadScripts({
+  name: 'Chart.js',
+  urls: [
+    'assets/chart.umd.min.js',
+    'https://cdn.bootcdn.net/ajax/libs/Chart.js/4.4.0/chart.umd.min.js',
+    'https://cdn.staticfile.org/chart.js/4.4.0/chart.umd.min.js',
+    'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js',
+    'https://unpkg.com/chart.js@4.4.0/dist/chart.umd.min.js'
+  ]
+});
+allScripts.push(xlsxScript, chartScript);
+xlsxScript.tryLoad();
+chartScript.tryLoad();
+</script>
+<style>
+/* ========== 主题变量 ========== */
+:root {
+  --paper-bg: #f5efe0;
+  --paper-card: #faf6ed;
+  --paper-nested: #f0e9d6;
+  --ink: #3d3528;
+  --ink-light: #6b5d48;
+  --ink-faded: #9a8b72;
+  --accent-amber: #d4943a;
+  --accent-amber-light: #ecd09a;
+  --accent-green: #3a6b3a;
+  --accent-green-light: #a3c4a3;
+  --accent-red: #b85450;
+  --border-line: #c9b99a;
+  --border-strong: #a89878;
+  --stamp-red: #c45a3e;
+  --tape-yellow: rgba(212, 148, 58, 0.25);
+  --tape-green: rgba(58, 107, 58, 0.2);
+  --font-serif: Georgia, "Times New Roman", "SimSun", serif;
+  --font-hand: "Comic Sans MS", "Marker Felt", "KaiTi", "STKaiti", cursive;
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --shadow-card: 0 1px 3px rgba(61,53,40,0.08), 0 1px 2px rgba(61,53,40,0.04);
+  --shadow-overlay: 0 4px 12px rgba(61,53,40,0.12);
+}
+
+/* ========== 基础重置 ========== */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  font-family: var(--font-serif, Georgia, serif);
+  color: var(--ink, #3d3528);
+  background-color: var(--paper-bg, #f5efe0);
+  background-image:
+    radial-gradient(ellipse at 20% 50%, rgba(212,148,58,0.03) 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 20%, rgba(58,107,58,0.03) 0%, transparent 50%),
+    repeating-linear-gradient(0deg, transparent, transparent 28px, rgba(180,160,120,0.02) 28px, rgba(180,160,120,0.02) 29px);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' /%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+  pointer-events: none; z-index: 0;
+}
+::selection { background: var(--accent-amber-light); color: var(--ink); }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--paper-nested); }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--ink-faded); }
+
+/* ========== 报纸刊头 ========== */
+.masthead {
+  position: relative; z-index: 2;
+  border-bottom: 3px double var(--border-strong);
+  padding: 16px 28px 12px;
+  display: flex; align-items: center; gap: 20px;
+  background: var(--paper-card);
+  box-shadow: 0 2px 8px rgba(61,53,40,0.06);
+}
+.masthead-cat {
+  width: 64px; height: 64px; flex-shrink: 0;
+  color: var(--accent-amber);
+}
+.masthead-title-wrap { flex: 1; }
+.masthead-title {
+  font-size: 28px; font-weight: bold; letter-spacing: 2px;
+  color: var(--ink); line-height: 1.2;
+}
+.masthead-subtitle {
+  font-size: 12px; color: var(--ink-faded); letter-spacing: 1px;
+  font-style: italic; margin-top: 2px;
+}
+.masthead-date {
+  text-align: right; font-size: 12px; color: var(--ink-light);
+  border-left: 1px solid var(--border-line); padding-left: 16px;
+  white-space: nowrap;
+}
+.masthead-date .big {
+  font-size: 20px; font-weight: bold; color: var(--ink); display: block;
+}
+.masthead-stamp {
+  position: absolute; top: 8px; right: 28px;
+  transform: rotate(-12deg);
+  border: 2px solid var(--stamp-red); color: var(--stamp-red);
+  padding: 2px 8px; font-size: 10px; font-weight: bold;
+  letter-spacing: 1px; opacity: 0.6; border-radius: 2px;
+}
+
+/* ========== 主布局 ========== */
+.app-layout {
+  display: flex; min-height: calc(100vh - 100px);
+  position: relative; z-index: 1;
+}
+
+/* ========== 侧边栏 ========== */
+.sidebar {
+  width: 220px; flex-shrink: 0;
+  border-right: 1px solid var(--border-line);
+  background: var(--paper-card);
+  padding: 16px 0;
+  display: flex; flex-direction: column;
+  position: sticky; top: 0; height: calc(100vh - 100px); overflow-y: auto;
+}
+.sidebar-section { padding: 0 14px; margin-bottom: 16px; }
+.sidebar-label {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 2px;
+  color: var(--ink-faded); margin-bottom: 8px;
+  border-bottom: 1px dotted var(--border-line); padding-bottom: 4px;
+  display: flex; align-items: center; gap: 4px;
+}
+.nav-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; margin-bottom: 3px;
+  cursor: pointer; border-radius: var(--radius-sm);
+  color: var(--ink-light); font-size: 14px;
+  transition: all 0.15s; border: 1px solid transparent;
+  position: relative;
+}
+.nav-item:hover { background: var(--paper-nested); color: var(--ink); }
+.nav-item.active {
+  background: var(--ink); color: var(--paper-bg);
+  font-weight: bold;
+}
+.nav-item.active::after {
+  content: ''; position: absolute; right: 8px;
+  width: 6px; height: 6px; border-radius: 50%; background: var(--accent-amber);
+}
+.nav-icon { width: 20px; height: 20px; flex-shrink: 0; }
+.nav-badge {
+  margin-left: auto; font-size: 10px;
+  background: var(--accent-amber-light); color: var(--ink);
+  padding: 1px 6px; border-radius: 8px; font-weight: bold;
+}
+.nav-item.active .nav-badge { background: var(--accent-amber); color: var(--ink); }
+
+/* 筛选器 */
+.filter-group { margin-bottom: 10px; }
+.filter-label {
+  font-size: 11px; color: var(--ink-faded); margin-bottom: 3px;
+  display: flex; align-items: center; gap: 4px;
+}
+.filter-label .pencil { color: var(--accent-amber); font-size: 10px; }
+.filter-select, .filter-input {
+  width: 100%; padding: 5px 8px; font-size: 12px;
+  font-family: var(--font-serif); color: var(--ink);
+  background: var(--paper-bg); border: 1px solid var(--border-line);
+  border-radius: var(--radius-sm); outline: none;
+  transition: border-color 0.15s;
+}
+.filter-select:focus, .filter-input:focus { border-color: var(--accent-amber); }
+.filter-select { cursor: pointer; appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%239a8b72'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 8px center;
+  padding-right: 24px;
+}
+.date-range { display: flex; gap: 4px; align-items: center; }
+.date-range .filter-input { font-size: 11px; }
+.date-range span { color: var(--ink-faded); font-size: 11px; }
+.filter-actions { display: flex; gap: 6px; margin-top: 8px; }
+.btn-reset {
+  flex: 1; padding: 5px; font-size: 11px; cursor: pointer;
+  background: var(--paper-nested); color: var(--ink-light);
+  border: 1px solid var(--border-line); border-radius: var(--radius-sm);
+  font-family: var(--font-serif); transition: all 0.15s;
+}
+.btn-reset:hover { background: var(--border-line); color: var(--ink); }
+
+/* 上传按钮 */
+.upload-zone {
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 16px 12px; text-align: center;
+  cursor: pointer; transition: all 0.2s;
+  background: var(--paper-bg);
+}
+.upload-zone:hover, .upload-zone.dragover {
+  border-color: var(--accent-amber); background: var(--accent-amber-light);
+}
+.upload-zone .upload-icon { width: 32px; height: 32px; margin: 0 auto 6px; color: var(--accent-amber); }
+.upload-zone .upload-text { font-size: 12px; color: var(--ink-light); }
+.upload-zone .upload-hint { font-size: 10px; color: var(--ink-faded); margin-top: 2px; }
+
+/* Sheet 选择 */
+.sheet-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.sheet-tab {
+  padding: 3px 8px; font-size: 11px; cursor: pointer;
+  background: var(--paper-nested); color: var(--ink-light);
+  border: 1px solid var(--border-line); border-radius: var(--radius-sm);
+  font-family: var(--font-serif); transition: all 0.15s;
+}
+.sheet-tab:hover { background: var(--border-line); }
+.sheet-tab.active { background: var(--ink); color: var(--paper-bg); border-color: var(--ink); }
+
+/* ========== 主内容区 ========== */
+.main-content {
+  flex: 1; padding: 20px 28px; min-width: 0;
+  overflow-x: hidden;
+}
+
+/* 空状态 */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; min-height: 400px; text-align: center;
+}
+.empty-state .empty-cat { width: 120px; height: 120px; color: var(--border-strong); margin-bottom: 16px; }
+.empty-state h2 { font-size: 20px; color: var(--ink-light); margin-bottom: 8px; }
+.empty-state p { font-size: 14px; color: var(--ink-faded); max-width: 360px; line-height: 1.8; }
+.empty-state .pencil-note {
+  margin-top: 16px; font-family: var(--font-hand); font-size: 13px;
+  color: var(--accent-amber); transform: rotate(-1deg);
+}
+
+/* 报纸分栏标题 */
+.section-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 16px; font-weight: bold; color: var(--ink);
+  margin-bottom: 12px; padding-bottom: 6px;
+  border-bottom: 2px solid var(--border-strong);
+}
+.section-title .title-icon { width: 18px; height: 18px; color: var(--accent-amber); }
+.section-title .title-meta {
+  margin-left: auto; font-size: 11px; font-weight: normal;
+  color: var(--ink-faded); font-style: italic;
+}
+.section-title::before {
+  content: ''; display: inline-block; width: 3px; height: 16px;
+  background: var(--accent-amber); border-radius: 2px;
+}
+
+/* KPI 卡片区 */
+.kpi-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px; margin-bottom: 20px;
+}
+.kpi-card {
+  background: var(--paper-card); border: 1px solid var(--border-line);
+  border-radius: var(--radius-md); padding: 14px;
+  position: relative; box-shadow: var(--shadow-card);
+  transition: transform 0.15s, box-shadow 0.15s, border-color 0.2s;
+  cursor: pointer;
+}
+.kpi-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-overlay); }
+.kpi-card.active {
+  border-color: var(--accent-amber);
+  box-shadow: 0 0 0 2px var(--accent-amber-light), var(--shadow-overlay);
+  background: var(--paper-nested);
+}
+.kpi-card.active .kpi-name { color: var(--accent-amber); font-weight: bold; }
+.kpi-card .linkage-hint {
+  position: absolute; top: 6px; right: 8px; font-size: 9px;
+  color: var(--ink-faded); opacity: 0; transition: opacity 0.2s;
+}
+.kpi-card:hover .linkage-hint { opacity: 0.7; }
+.kpi-card.active .linkage-hint { opacity: 1; color: var(--accent-amber); }
+.kpi-card .tape {
+  position: absolute; top: -6px; left: 50%; transform: translateX(-50%) rotate(-2deg);
+  width: 40px; height: 14px; background: var(--tape-yellow);
+  border-radius: 1px; opacity: 0.7;
+}
+.kpi-card .kpi-name {
+  font-size: 11px; color: var(--ink-faded); margin-bottom: 4px;
+  text-transform: uppercase; letter-spacing: 0.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.kpi-card .kpi-value {
+  font-size: 24px; font-weight: bold; color: var(--ink);
+  line-height: 1.2; margin-bottom: 4px;
+}
+.kpi-card .kpi-value .unit { font-size: 12px; font-weight: normal; color: var(--ink-faded); margin-left: 2px; }
+.kpi-card .kpi-change {
+  font-size: 12px; display: flex; align-items: center; gap: 4px;
+}
+.kpi-change.up { color: var(--accent-green); }
+.kpi-change.down { color: var(--accent-red); }
+.kpi-change.flat { color: var(--ink-faded); }
+.kpi-card .kpi-spark {
+  margin-top: 6px; height: 24px; width: 100%;
+}
+.kpi-card .kpi-stamp {
+  position: absolute; bottom: 8px; right: 8px;
+  width: 20px; height: 20px; opacity: 0.15;
+}
+
+/* 趋势图区域 */
+.chart-section {
+  background: var(--paper-card); border: 1px solid var(--border-line);
+  border-radius: var(--radius-md); padding: 16px; margin-bottom: 20px;
+  box-shadow: var(--shadow-card); position: relative;
+}
+.chart-section .chart-header {
+  display: flex; align-items: center; gap: 12px; margin-bottom: 12px;
+}
+.chart-header .metric-selector {
+  padding: 4px 10px; font-size: 12px; font-family: var(--font-serif);
+  background: var(--paper-bg); border: 1px solid var(--border-line);
+  border-radius: var(--radius-sm); cursor: pointer; color: var(--ink);
+  outline: none; min-width: 140px;
+}
+.chart-header .period-tabs { display: flex; gap: 2px; }
+.period-tab {
+  padding: 4px 10px; font-size: 11px; cursor: pointer;
+  background: var(--paper-nested); color: var(--ink-light);
+  border: 1px solid var(--border-line); border-radius: var(--radius-sm);
+  font-family: var(--font-serif); transition: all 0.15s;
+}
+.period-tab:hover { background: var(--border-line); }
+.period-tab.active { background: var(--accent-green); color: var(--paper-bg); border-color: var(--accent-green); }
+.chart-container { position: relative; height: 280px; }
+
+/* 趋势指标卡片 */
+.trend-cards {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+  margin-bottom: 20px;
+}
+.trend-card {
+  background: var(--paper-card); border: 1px solid var(--border-line);
+  border-radius: var(--radius-md); padding: 12px 14px;
+  position: relative; box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+.trend-card .trend-label {
+  font-size: 11px; color: var(--ink-faded); margin-bottom: 4px;
+  display: flex; align-items: center; gap: 4px;
+}
+.trend-card .trend-value {
+  font-size: 20px; font-weight: bold; line-height: 1.2;
+}
+.trend-card .trend-value.up { color: var(--accent-green); }
+.trend-card .trend-value.down { color: var(--accent-red); }
+.trend-card .trend-value.flat { color: var(--ink-faded); }
+.trend-card .trend-detail {
+  font-size: 10px; color: var(--ink-faded); margin-top: 2px;
+}
+.trend-card .trend-bg-icon {
+  position: absolute; bottom: -8px; right: -8px;
+  width: 50px; height: 50px; opacity: 0.06;
+}
+
+/* 同环比卡片 */
+.comparison-cards {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  margin-bottom: 20px;
+}
+.comp-card {
+  background: var(--paper-card); border: 1px solid var(--border-line);
+  border-radius: var(--radius-md); padding: 14px;
+  position: relative; box-shadow: var(--shadow-card);
+  display: flex; align-items: center; gap: 12px;
+}
+.comp-card .comp-stamp {
+  width: 48px; height: 48px; flex-shrink: 0;
+  border: 2px solid var(--border-strong); border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: bold; color: var(--ink-faded);
+  transform: rotate(-8deg); text-align: center; line-height: 1.2;
+}
+.comp-card .comp-stamp.yoy { border-color: var(--accent-amber); color: var(--accent-amber); }
+.comp-card .comp-stamp.mom { border-color: var(--accent-green); color: var(--accent-green); }
+.comp-card .comp-info { flex: 1; }
+.comp-card .comp-label { font-size: 11px; color: var(--ink-faded); }
+.comp-card .comp-value { font-size: 22px; font-weight: bold; line-height: 1.3; }
+.comp-card .comp-value.up { color: var(--accent-green); }
+.comp-card .comp-value.down { color: var(--accent-red); }
+.comp-card .comp-value.flat { color: var(--ink-faded); }
+.comp-card .comp-detail { font-size: 10px; color: var(--ink-faded); margin-top: 2px; }
+
+/* 数据表格 */
+.data-table-section {
+  background: var(--paper-card); border: 1px solid var(--border-line);
+  border-radius: var(--radius-md); overflow: hidden;
+  box-shadow: var(--shadow-card); margin-bottom: 20px;
+}
+.data-table-header {
+  padding: 10px 14px; border-bottom: 1px solid var(--border-line);
+  display: flex; align-items: center; gap: 8px;
+  background: var(--paper-nested);
+}
+.data-table-header h3 { font-size: 14px; color: var(--ink); }
+.data-table-header .table-count {
+  margin-left: auto; font-size: 11px; color: var(--ink-faded);
+}
+.data-table-wrap { overflow-x: auto; max-height: 600px; overflow-y: auto; }
+table.data-table {
+  width: 100%; border-collapse: collapse; font-size: 12px;
+}
+table.data-table th {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--paper-nested); color: var(--ink);
+  padding: 6px 10px; text-align: left; font-weight: bold;
+  border-bottom: 2px solid var(--border-strong);
+  white-space: nowrap; cursor: pointer; user-select: none;
+}
+table.data-table th:hover { background: var(--border-line); }
+table.data-table th .sort-icon { font-size: 9px; color: var(--ink-faded); margin-left: 2px; }
+table.data-table td {
+  padding: 5px 10px; border-bottom: 1px dotted var(--border-line);
+  color: var(--ink-light); white-space: nowrap;
+}
+table.data-table tr:nth-child(even) td { background: rgba(245,239,224,0.5); }
+table.data-table tr:hover td { background: var(--accent-amber-light); cursor: pointer; }
+table.data-table tr.linkage-row td { background: var(--accent-amber-light) !important; }
+table.data-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+table.data-table .pos { color: var(--accent-green); font-weight: bold; }
+table.data-table .neg { color: var(--accent-red); font-weight: bold; }
+
+/* 平台对比图 */
+.platform-comparison {
+  background: var(--paper-card); border: 1px solid var(--border-line);
+  border-radius: var(--radius-md); padding: 16px; margin-bottom: 20px;
+  box-shadow: var(--shadow-card);
+}
+.platform-comparison .chart-container { height: 220px; }
+
+/* 铅笔批注 */
+.pencil-annotation {
+  font-family: var(--font-hand); font-size: 12px;
+  color: var(--accent-amber); transform: rotate(-1deg);
+  margin: 8px 0; padding-left: 20px;
+  position: relative;
+}
+.pencil-annotation::before {
+  content: '✎'; position: absolute; left: 4px; top: 0;
+  font-size: 14px;
+}
+
+/* 加载状态 */
+.loading-overlay {
+  position: fixed; inset: 0; background: rgba(245,239,224,0.85);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 1000;
+}
+.loading-overlay .loading-cat { width: 60px; height: 60px; color: var(--accent-amber); animation: bounce 0.8s infinite; }
+.loading-overlay p { margin-top: 12px; color: var(--ink-light); font-size: 14px; }
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+/* Toast 提示 */
+.toast {
+  position: fixed; bottom: 20px; right: 20px;
+  background: var(--ink); color: var(--paper-bg);
+  padding: 12px 18px; border-radius: var(--radius-md);
+  font-size: 13px; box-shadow: var(--shadow-overlay);
+  z-index: 999; opacity: 0; transform: translateY(10px);
+  transition: opacity 0.2s, transform 0.2s;
+  max-width: 400px; white-space: pre-wrap; line-height: 1.5;
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+.toast.error { background: var(--accent-red); }
+.toast.success { background: var(--accent-green); }
+
+/* 响应式 */
+@media (max-width: 1200px) {
+  .trend-cards { grid-template-columns: repeat(2, 1fr); }
+  .kpi-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+}
+@media (max-width: 768px) {
+  .sidebar { width: 180px; }
+  .main-content { padding: 16px; }
+  .trend-cards { grid-template-columns: 1fr; }
+  .comparison-cards { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- 加载遮罩 -->
+<div class="loading-overlay" id="loadingOverlay" style="display:none;">
+  <svg class="loading-cat" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="50" cy="55" r="30"/>
+    <path d="M28 32 L22 18 L36 28"/>
+    <path d="M72 32 L78 18 L64 28"/>
+    <circle cx="40" cy="50" r="2.5" fill="currentColor"/>
+    <circle cx="60" cy="50" r="2.5" fill="currentColor"/>
+    <path d="M47 60 Q50 63 53 60"/>
+    <path d="M50 63 Q45 68 41 65"/>
+    <path d="M50 63 Q55 68 59 65"/>
+  </svg>
+  <p>正在解析数据，猫咪编辑们加班中...</p>
+</div>
+
+<!-- 报纸刊头 -->
+<header class="masthead">
+  <svg class="masthead-cat" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="50" cy="55" r="32"/>
+    <path d="M26 30 L20 12 L37 26" fill="currentColor" opacity="0.15"/>
+    <path d="M74 30 L80 12 L63 26" fill="currentColor" opacity="0.15"/>
+    <path d="M26 30 L20 12 L37 26"/>
+    <path d="M74 30 L80 12 L63 26"/>
+    <circle cx="38" cy="50" r="3" fill="currentColor"/>
+    <circle cx="62" cy="50" r="3" fill="currentColor"/>
+    <path d="M46 60 L54 60 L50 64 Z" fill="currentColor"/>
+    <path d="M50 64 Q44 70 39 67"/>
+    <path d="M50 64 Q56 70 61 67"/>
+    <line x1="18" y1="56" x2="34" y2="58" stroke-width="1.2"/>
+    <line x1="18" y1="62" x2="34" y2="62" stroke-width="1.2"/>
+    <line x1="82" y1="56" x2="66" y2="58" stroke-width="1.2"/>
+    <line x1="82" y1="62" x2="66" y2="62" stroke-width="1.2"/>
+    <circle cx="35" cy="45" r="1.5" fill="currentColor" opacity="0.4"/>
+    <circle cx="65" cy="45" r="1.5" fill="currentColor" opacity="0.4"/>
+  </svg>
+  <div class="masthead-title-wrap">
+    <div class="masthead-title">猫咪生活报</div>
+    <div class="masthead-subtitle">CAT DAILY · 店铺运营数据看板 · 每日更新</div>
+  </div>
+  <div class="masthead-date">
+    <span class="big" id="todayDate">--</span>
+    <span id="todayWeekday">--</span>
+  </div>
+  <div class="masthead-stamp">DAILY</div>
+</header>
+
+<!-- 主布局 -->
+<div class="app-layout">
+  <!-- 侧边栏 -->
+  <aside class="sidebar">
+    <!-- 数据视图 -->
+    <div class="sidebar-section">
+      <div class="sidebar-label">📊 数据视图</div>
+      <div class="nav-item active" data-platform="total">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span>总体数据</span>
+        <span class="nav-badge" id="badge-total">--</span>
+      </div>
+      <div class="nav-item" data-platform="meituan">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C8 2 5 5 5 9c0 5 7 13 7 13s7-8 7-13c0-4-3-7-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
+        <span>美团数据</span>
+        <span class="nav-badge" id="badge-meituan">M</span>
+      </div>
+      <div class="nav-item" data-platform="dianping">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15 9 22 9 17 14 19 21 12 17 5 21 7 14 2 9 9 9"/></svg>
+        <span>大众点评</span>
+        <span class="nav-badge" id="badge-dianping">P</span>
+      </div>
+      <div class="nav-item" data-platform="douyin">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12a4 4 0 1 0 4 4V4c1 2 3 4 6 4"/></svg>
+        <span>抖音数据</span>
+        <span class="nav-badge" id="badge-douyin">D</span>
+      </div>
+    </div>
+
+    <!-- Sheet 选择 -->
+    <div class="sidebar-section" id="sheetSection" style="display:none;">
+      <div class="sidebar-label">📑 数据表</div>
+      <div class="sheet-tabs" id="sheetTabs"></div>
+    </div>
+
+    <!-- 筛选器 -->
+    <div class="sidebar-section" id="filterSection" style="display:none;">
+      <div class="sidebar-label">🔍 数据筛选</div>
+      <div class="filter-group">
+        <div class="filter-label"><span class="pencil">✎</span> 店铺</div>
+        <select class="filter-select" id="filterStore"><option value="">全部店铺</option></select>
+      </div>
+      <div class="filter-group">
+        <div class="filter-label"><span class="pencil">✎</span> 年度</div>
+        <select class="filter-select" id="filterYear"><option value="">全部</option></select>
+      </div>
+      <div class="filter-group">
+        <div class="filter-label"><span class="pencil">✎</span> 季度</div>
+        <select class="filter-select" id="filterQuarter"><option value="">全部</option></select>
+      </div>
+      <div class="filter-group">
+        <div class="filter-label"><span class="pencil">✎</span> 月度</div>
+        <select class="filter-select" id="filterMonth"><option value="">全部</option></select>
+      </div>
+      <div class="filter-group">
+        <div class="filter-label"><span class="pencil">✎</span> 星期</div>
+        <select class="filter-select" id="filterWeek"><option value="">全部</option></select>
+      </div>
+      <div class="filter-group">
+        <div class="filter-label"><span class="pencil">✎</span> 日期</div>
+        <select class="filter-select" id="filterDay"><option value="">全部</option></select>
+      </div>
+      <div class="filter-group">
+        <div class="filter-label"><span class="pencil">✎</span> 日期范围</div>
+        <div class="date-range">
+          <input type="date" class="filter-input" id="filterDateFrom" />
+          <span>~</span>
+          <input type="date" class="filter-input" id="filterDateTo" />
+        </div>
+      </div>
+      <div class="filter-actions">
+        <button class="btn-reset" onclick="resetFilters()">重置筛选</button>
+      </div>
+    </div>
+
+    <!-- 上传 -->
+    <div class="sidebar-section">
+      <div class="sidebar-label">📎 上传数据</div>
+      <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+        <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <div class="upload-text">点击或拖拽上传 Excel</div>
+        <div class="upload-hint">支持 .xlsx / .xls 格式</div>
+      </div>
+      <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none;" />
+      <div id="fileInfo" style="margin-top:6px; font-size:11px; color:var(--ink-faded);"></div>
+    </div>
+  </aside>
+
+  <!-- 主内容区 -->
+  <main class="main-content" id="mainContent">
+    <!-- 空状态 -->
+    <div class="empty-state" id="emptyState">
+      <img src="assets/cat-masthead.jpg" alt="猫咪编辑" style="width:180px; height:auto; border-radius:var(--radius-md); border:3px solid var(--paper-card); box-shadow:var(--shadow-overlay); margin-bottom:12px; transform:rotate(-2deg);" />
+      <h2>欢迎来到猫咪生活报编辑部</h2>
+      <p>这是一份每日更新的店铺数据报纸。请在左侧上传你的 Excel 数据文件，猫咪编辑们会立刻为你排版出精美的数据看板。</p>
+      <div class="pencil-note">※ 数据说明：M = 美团, P = 大众点评, D = 抖音</div>
+      <div id="libStatus" style="margin-top:12px; font-size:11px; color:var(--ink-faded);">正在加载依赖库...</div>
+    </div>
+
+    <!-- 仪表板内容（动态生成） -->
+    <div id="dashboardContent" style="display:none;">
+      <!-- KPI 卡片 -->
+      <div class="section-title">
+        <svg class="title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-5"/></svg>
+        <span>核心指标速报</span>
+        <span class="title-meta" id="kpiMeta">--</span>
+        <span style="font-size:10px; color:var(--ink-faded); margin-left:8px;">※ 点击卡片联动趋势图 | 点击图表联动日期 | 点击表格行联动店铺</span>
+      </div>
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <!-- 趋势图 -->
+      <div class="chart-section">
+        <div class="chart-header">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent-amber)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span style="font-size:14px; font-weight:bold; color:var(--ink);">趋势分析</span>
+          <select class="metric-selector" id="metricSelector"></select>
+          <div class="period-tabs" id="periodTabs">
+            <button class="period-tab active" data-period="day">按日</button>
+            <button class="period-tab" data-period="week">按周</button>
+            <button class="period-tab" data-period="month">按月</button>
+          </div>
+        </div>
+        <div class="chart-container"><canvas id="trendChart"></canvas></div>
+      </div>
+
+      <!-- 涨跌趋势卡片 -->
+      <div class="section-title">
+        <svg class="title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/></svg>
+        <span>涨跌趋势</span>
+        <span class="title-meta" id="trendMeta">--</span>
+      </div>
+      <div class="trend-cards" id="trendCards"></div>
+
+      <!-- 同环比 -->
+      <div class="section-title">
+        <svg class="title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span>同环比分析</span>
+        <span class="title-meta" id="compMeta">--</span>
+      </div>
+      <div class="comparison-cards" id="comparisonCards"></div>
+
+      <!-- 平台对比（仅总体视图显示） -->
+      <div id="platformComparisonSection" style="display:none;">
+        <div class="section-title">
+          <svg class="title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-6"/></svg>
+          <span>平台对比</span>
+          <span class="title-meta" id="platformCompMeta">--</span>
+        </div>
+        <div class="platform-comparison">
+          <div class="chart-container"><canvas id="platformChart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- 数据表格 -->
+      <div class="section-title">
+        <svg class="title-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3z"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+        <span>数据明细</span>
+        <span class="title-meta" id="tableMeta">--</span>
+      </div>
+      <div class="data-table-section">
+        <div class="data-table-header">
+          <h3>📋 明细数据</h3>
+          <span class="table-count" id="tableCount">0 条记录</span>
+        </div>
+        <div class="data-table-wrap">
+          <table class="data-table" id="dataTable"></table>
+        </div>
+        <div id="tablePagination" class="table-pagination" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 0;font-family:Georgia,serif;font-size:13px;color:var(--ink-main);"></div>
+      </div>
+
+      <div class="pencil-annotation" id="pencilNote"></div>
+    </div>
+  </main>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ========== 全局状态 ==========
+const state = {
+  workbook: null,
+  sheets: {},
+  currentSheet: null,
+  currentPlatform: 'total',
+  currentMetric: null,
+  activeMetric: null,
+  currentPeriod: 'day',
+  filters: {
+    year: '', quarter: '', month: '', week: '', day: '',
+    dateFrom: '', dateTo: '', store: ''
+  },
+  charts: { trend: null, platform: null },
+  chartKeys: [],
+  sortState: { col: null, dir: 1 },
+  tablePage: 1,
+  tablePageSize: 50,
+  _cache: { filteredData: null, sortedDates: null, filtersKey: null }
+};
+
+// ========== 工具函数 ==========
+function debounce(fn, delay) {
+  let timer;
+  return function(...args) {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn.apply(this, args), delay);
+  };
+}
+
+function showToast(msg, type = '') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show ' + type;
+  var duration = type === 'error' ? 5000 : 3000;
+  setTimeout(() => el.className = 'toast ' + type, duration);
+}
+
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escapeAttr(str) {
+  return escapeHtml(str);
+}
+
+function formatDate(d) {
+  if (!d) return '--';
+  if (typeof d === 'string') return d;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}/${m}/${day}`;
+}
+
+function formatDateKey(d) {
+  if (d instanceof Date) {
+    return d.toISOString().slice(0, 10);
+  }
+  return String(d);
+}
+
+function formatNumber(num) {
+  if (num === null || num === undefined || isNaN(num)) return '--';
+  const abs = Math.abs(num);
+  if (abs >= 100000000) return (num / 100000000).toFixed(2) + '亿';
+  if (abs >= 10000) return (num / 10000).toFixed(2) + '万';
+  if (abs >= 1000) return num.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+  if (abs < 1 && abs > 0) return num.toFixed(4);
+  return num.toFixed(2);
+}
+
+function formatPercent(num) {
+  if (num === null || num === undefined || isNaN(num)) return '--';
+  const sign = num > 0 ? '+' : '';
+  return sign + num.toFixed(1) + '%';
+}
+
+function getQuarter(date) {
+  if (!date) return '';
+  const m = date.getMonth();
+  return 'Q' + (Math.floor(m / 3) + 1);
+}
+
+function getWeekday(date) {
+  if (!date) return '';
+  const days = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  return days[date.getDay()];
+}
+
+function normalizeDate(val) {
+  if (!val) return null;
+  if (val instanceof Date) return val;
+  if (typeof val === 'number') {
+    // Excel serial number
+    const date = new Date(Math.round((val - 25569) * 86400 * 1000));
+    return date;
+  }
+  const str = String(val).trim();
+  // Try parsing Chinese date format: 2026/6/1 or 2026-6-1
+  const m = str.match(/(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})/);
+  if (m) return new Date(parseInt(m[1]), parseInt(m[2]) - 1, parseInt(m[3]));
+  const d = new Date(str);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+// ========== 平台检测 ==========
+function detectPlatform(code) {
+  if (!code) return 'shared';
+  const s = String(code).trim();
+  if (/^M/.test(s) || s.startsWith('美团')) return 'meituan';
+  if (/^P/.test(s) || s.startsWith('点评') || s.startsWith('大众')) return 'dianping';
+  if (/^D/.test(s) || s.startsWith('抖音')) return 'douyin';
+  return 'shared';
+}
+
+function cleanColumnName(name) {
+  if (!name) return '';
+  return String(name).replace(/\n/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// ========== Excel 解析 ==========
+function parseSheet(sheet, sheetName) {
+  if (!sheet || !sheet['!ref']) {
+    console.log(`  [${sheetName}] 无有效数据区域`);
+    return null;
+  }
+  if (typeof XLSX === 'undefined' || !XLSX.utils || !XLSX.utils.sheet_to_json) {
+    console.error(`  [${sheetName}] XLSX 库不可用`);
+    return null;
+  }
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: null, cellDates: true });
+  if (!rows || rows.length === 0) {
+    console.log(`  [${sheetName}] sheet_to_json 返回空`);
+    return null;
+  }
+  console.log(`  [${sheetName}] sheet_to_json 返回 ${rows.length} 行`);
+
+  // Find header row (containing "日期" or date-like) and platform row
+  let headerIdx = -1, platformIdx = -1, codeIdx = -1;
+  const dateKeywords = ['日期', '时间', 'date', 'Date', 'DATE', '统计日期', '报告日期'];
+  for (let i = 0; i < Math.min(20, rows.length); i++) {
+    const row = rows[i] || [];
+    const hasDate = row.some(c => {
+      const s = String(c || '').trim();
+      return dateKeywords.some(kw => s === kw || s.includes(kw));
+    });
+    const hasProvince = row.some(c => String(c).trim() === '省份');
+    const hasPlatform = row.some(c => {
+      const s = String(c || '');
+      return s.includes('美团') || s.includes('大众') || s.includes('抖音');
+    });
+    const hasCodePrefix = row.some(c => /^[MPD][\u4e00-\u9fa5\-]/.test(String(c || '').trim()));
+
+    if ((hasDate || hasProvince) && !hasCodePrefix && headerIdx === -1) headerIdx = i;
+    if (hasPlatform && platformIdx === -1) platformIdx = i;
+    if (hasCodePrefix && codeIdx === -1) codeIdx = i;
+  }
+
+  if (headerIdx === -1) {
+    // Fallback: find row with "省份" or any date-like column
+    for (let i = 0; i < Math.min(20, rows.length); i++) {
+      if (rows[i] && rows[i].some(c => {
+        const s = String(c || '').trim();
+        return s === '省份' || dateKeywords.some(kw => s.includes(kw));
+      })) { headerIdx = i; break; }
+    }
+  }
+
+  console.log(`  [${sheetName}] headerIdx=${headerIdx}, platformIdx=${platformIdx}, codeIdx=${codeIdx}`);
+  if (headerIdx === -1) {
+    // Log first 5 rows for debugging
+    for (let i = 0; i < Math.min(5, rows.length); i++) {
+      console.log(`  [${sheetName}] 行${i}:`, JSON.stringify((rows[i] || []).slice(0, 8)));
+    }
+    return null;
+  }
+
+  // Build platform map from platform row (propagate across merged cells)
+  const platformMap = {};
+  if (platformIdx >= 0 && platformIdx !== headerIdx) {
+    const pRow = rows[platformIdx];
+    let lastPlatform = 'shared';
+    const maxCol = (rows[headerIdx] || []).length;
+    for (let c = 0; c <= maxCol; c++) {
+      const val = String((pRow && pRow[c]) || '').trim();
+      if (val) {
+        if (val.includes('美团') && val.includes('大众')) lastPlatform = 'meituan';
+        else if (val.includes('美团')) lastPlatform = 'meituan';
+        else if (val.includes('大众')) lastPlatform = 'dianping';
+        else if (val.includes('抖音')) lastPlatform = 'douyin';
+        else if (val.includes('周期') || val.includes('日期') || val.includes('省份')) lastPlatform = 'shared';
+      }
+      platformMap[c] = lastPlatform;
+    }
+  }
+
+  // Build column metadata
+  const headerRow = rows[headerIdx] || [];
+  const codeRow = codeIdx >= 0 ? (rows[codeIdx] || []) : null;
+  const commonCols = ['是否关店', '省份', '城市', '督导', '门店评级', '门店', '周期', '日期', '工位数', '经营评分', '牌级'];
+
+  const columns = [];
+  const usedNames = {};
+  for (let c = 0; c < headerRow.length; c++) {
+    const rawName = headerRow[c];
+    if (rawName === null || rawName === undefined || String(rawName).trim() === '') continue;
+    const displayName = cleanColumnName(rawName);
+
+    let platform = 'shared';
+    let code = '';
+    // Try code row first (M/P/D prefixes)
+    if (codeRow) {
+      code = String(codeRow[c] || '').trim();
+      platform = detectPlatform(code);
+    }
+    // Fallback to platform map
+    if (platform === 'shared' && platformMap[c]) {
+      platform = platformMap[c];
+    }
+    // Override common columns as shared — 编码已明确指定平台(M/P/D)时不覆盖
+    if (!(code && /^[MPD]/.test(code)) && commonCols.some(cc => displayName === cc || displayName.includes(cc))) platform = 'shared';
+
+    // Generate unique name: use code if it has platform prefix, otherwise prepend platform
+    let name = displayName;
+    if (platform !== 'shared') {
+      if (code && /^[MPD]/.test(code)) {
+        name = code; // e.g., "M曝光人数", "P曝光人数"
+      } else {
+        const prefix = platform === 'meituan' ? 'M' : platform === 'dianping' ? 'P' : 'D';
+        name = prefix + displayName; // e.g., "M总下单金额"
+      }
+    }
+    // Ensure uniqueness
+    if (usedNames[name] !== undefined) {
+      usedNames[name]++;
+      name = name + '_' + usedNames[name];
+    } else {
+      usedNames[name] = 0;
+    }
+
+    columns.push({ index: c, name, displayName, platform, code });
+  }
+
+  // Find date column (flexible matching)
+  const dateCol = columns.find(c => c.name === '日期') ||
+                  columns.find(c => dateKeywords.some(kw => c.name.includes(kw)));
+  const periodCol = columns.find(c => c.name === '周期');
+  const storeCol = columns.find(c => c.name === '门店') || columns.find(c => c.name.includes('门店') && !c.name.includes('评级') && !c.name.includes('等级') && !c.name.includes('评分'));
+
+  // Parse data rows
+  const dataStartIdx = codeIdx >= 0 ? codeIdx + 1 : headerIdx + 1;
+  const data = [];
+  for (let i = dataStartIdx; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row || row.every(c => c === null || c === undefined || c === '')) continue;
+    
+    // Skip code/template rows
+    if (String(row[0] || '').includes('省.自治区')) continue;
+    if (columns[0] && String(row[columns[0].index] || '').includes('省.自治区')) continue;
+    
+    const obj = {};
+    let hasData = false;
+    for (const col of columns) {
+      const val = row[col.index];
+      obj[col.name] = val;
+      if (val !== null && val !== undefined && val !== '') hasData = true;
+    }
+    if (!hasData) continue;
+
+    // Normalize date
+    if (dateCol && obj[dateCol.name]) {
+      obj._date = normalizeDate(obj[dateCol.name]);
+    }
+    if (storeCol) {
+      obj._store = obj[storeCol.name];
+    }
+    
+    data.push(obj);
+  }
+
+  // Only return if we have data with dates
+  if (data.length === 0 || !dateCol) return null;
+
+  // Identify numeric columns by platform
+  const numericCols = { meituan: [], dianping: [], douyin: [], shared: [] };
+  for (const col of columns) {
+    if (commonCols.some(cc => col.name.includes(cc))) continue;
+    // Check if column has numeric values
+    let numCount = 0, totalRows = 0;
+    for (const row of data.slice(0, Math.min(50, data.length))) {
+      const val = row[col.name];
+      if (val !== null && val !== undefined && val !== '') {
+        totalRows++;
+        if (!isNaN(Number(val))) numCount++;
+      }
+    }
+    if (totalRows > 0 && numCount / totalRows > 0.5) {
+      const platform = col.platform === 'shared' ? 'shared' : col.platform;
+      if (!numericCols[platform]) numericCols[platform] = [];
+      numericCols[platform].push(col);
+    }
+  }
+
+  return {
+    name: sheetName,
+    columns,
+    data,
+    dateCol: dateCol ? dateCol.name : '日期',
+    periodCol: periodCol ? periodCol.name : '周期',
+    storeCol: storeCol ? storeCol.name : '门店',
+    numericCols
+  };
+}
+
+function parseWorkbook(arrayBuffer) {
+  console.log('开始解析 Excel 文件...');
+  console.log('ArrayBuffer 大小:', arrayBuffer.byteLength, 'bytes');
+  var wb;
+  try {
+    wb = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+  } catch (e) {
+    console.error('XLSX.read 失败:', e);
+    throw new Error('Excel 文件读取失败: ' + (e.message || e) + '。请确认文件未损坏且为有效的 Excel 格式。');
+  }
+  console.log('Excel 读取完成，工作表列表:', wb.SheetNames);
+  state.workbook = wb;
+  state.sheets = {};
+  var parseInfo = [];
+
+  for (const sheetName of wb.SheetNames) {
+    try {
+      const sheet = wb.Sheets[sheetName];
+      var rowCount = 0;
+      try {
+        var ref = sheet['!ref'];
+        if (ref) {
+          var range = XLSX.utils.decode_range(ref);
+          rowCount = range.e.r - range.s.r + 1;
+        }
+      } catch(e2) {}
+      console.log(`工作表「${sheetName}」: ${rowCount} 行, ref=${sheet['!ref'] || 'none'}`);
+
+      const parsed = parseSheet(sheet, sheetName);
+      if (parsed) {
+        console.log(`工作表「${sheetName}」解析成功: ${parsed.data.length} 行数据, ${parsed.columns.length} 列`);
+        state.sheets[sheetName] = parsed;
+        parseInfo.push(`${sheetName}: ✓ ${parsed.data.length}行`);
+      } else {
+        console.log(`工作表「${sheetName}」跳过 (无日期列或无数据)`);
+        parseInfo.push(`${sheetName}: ✗ 无日期数据`);
+      }
+    } catch (err) {
+      console.warn(`工作表「${sheetName}」解析出错:`, err.message);
+      parseInfo.push(`${sheetName}: ✗ 错误(${err.message})`);
+    }
+  }
+
+  console.log('=== 解析汇总 ===');
+  parseInfo.forEach(function(info) { console.log('  ' + info); });
+
+  const sheetNames = Object.keys(state.sheets);
+  if (sheetNames.length === 0) {
+    var detail = parseInfo.join('\n');
+    throw new Error('未找到包含日期数据的工作表。\n各表解析情况:\n' + detail + '\n请确认 Excel 中有包含"日期"列的数据表。');
+  }
+
+  // Auto-select the first sheet (prefer 日周-销售)
+  const preferred = sheetNames.find(n => n.includes('日周') && n.includes('销售')) ||
+                    sheetNames.find(n => n.includes('日周')) ||
+                    sheetNames[0];
+  state.currentSheet = preferred;
+  console.log('自动选择工作表:', preferred);
+
+  return sheetNames;
+}
+
+// ========== 筛选器 ==========
+function buildFilterOptions() {
+  const sheet = state.sheets[state.currentSheet];
+  if (!sheet) return;
+
+  // Populate store filter
+  const stores = [...new Set(sheet.data.map(d => d._store).filter(s => s !== null && s !== undefined && s !== ''))].sort();
+  const storeSel = document.getElementById('filterStore');
+  const currentStore = storeSel.value;
+  storeSel.innerHTML = '<option value="">全部店铺</option>' + stores.map(s => `<option value="${escapeAttr(s)}">${escapeHtml(s)}</option>`).join('');
+  if (currentStore && stores.includes(currentStore)) storeSel.value = currentStore;
+
+  const dates = sheet.data.map(d => d._date).filter(d => d instanceof Date && !isNaN(d.getTime()));
+  if (dates.length === 0) return;
+
+  const years = [...new Set(dates.map(d => d.getFullYear()))].sort();
+  const quarters = ['Q1', 'Q2', 'Q3', 'Q4'];
+  const months = [...new Set(dates.map(d => d.getMonth() + 1))].sort((a, b) => a - b);
+  const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+  const uniqueDays = [...new Set(dates.map(d => formatDateKey(d)))].sort();
+
+  const populateSelect = (id, options, labels) => {
+    const sel = document.getElementById(id);
+    const current = sel.value;
+    sel.innerHTML = '<option value="">全部</option>' +
+      options.map(o => `<option value="${escapeAttr(o)}">${escapeHtml(labels ? labels[o - 1] || o : o)}</option>`).join('');
+    if (current && options.includes(current)) sel.value = current;
+  };
+
+  populateSelect('filterYear', years);
+  populateSelect('filterQuarter', quarters);
+  populateSelect('filterMonth', months, ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月']);
+  populateSelect('filterWeek', [1, 2, 3, 4, 5, 6, 7], weekdays);
+  
+  const daySel = document.getElementById('filterDay');
+  const currentDay = daySel.value;
+  daySel.innerHTML = '<option value="">全部</option>' + uniqueDays.map(d => `<option value="${escapeAttr(d)}">${escapeHtml(d.replace(/-/g, '/'))}</option>`).join('');
+  if (currentDay && uniqueDays.includes(currentDay)) daySel.value = currentDay;
+
+  // Set date range limits
+  const minDate = uniqueDays[0];
+  const maxDate = uniqueDays[uniqueDays.length - 1];
+  document.getElementById('filterDateFrom').min = minDate;
+  document.getElementById('filterDateFrom').max = maxDate;
+  document.getElementById('filterDateTo').min = minDate;
+  document.getElementById('filterDateTo').max = maxDate;
+}
+
+function getFilteredData() {
+  const sheet = state.sheets[state.currentSheet];
+  if (!sheet) return [];
+
+  const f = state.filters;
+  const cacheKey = JSON.stringify(f) + '|' + state.currentSheet;
+  if (state._cache.filtersKey === cacheKey && state._cache.filteredData) {
+    return state._cache.filteredData;
+  }
+
+  const weekMap = { '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 0 };
+  const targetDay = f.week ? weekMap[f.week] : undefined;
+  const fromDate = f.dateFrom ? new Date(f.dateFrom) : null;
+  const toDate = f.dateTo ? new Date(f.dateTo) : null;
+  if (toDate) toDate.setHours(23, 59, 59);
+
+  const result = sheet.data.filter(d => {
+    if (f.store && !(d._store !== null && d._store !== undefined && String(d._store) === f.store)) return false;
+    if (f.year && !(d._date && d._date.getFullYear() == f.year)) return false;
+    if (f.quarter && !(d._date && getQuarter(d._date) === f.quarter)) return false;
+    if (f.month && !(d._date && d._date.getMonth() + 1 == f.month)) return false;
+    if (targetDay !== undefined && !(d._date && d._date.getDay() === targetDay)) return false;
+    if (f.day && !(d._date && formatDateKey(d._date) === f.day)) return false;
+    if (fromDate && !(d._date && d._date >= fromDate)) return false;
+    if (toDate && !(d._date && d._date <= toDate)) return false;
+    return true;
+  });
+
+  state._cache.filtersKey = cacheKey;
+  state._cache.filteredData = result;
+  state._cache.sortedDates = null;
+  return result;
+}
+
+function getSortedDates(data) {
+  if (state._cache.sortedDates) return state._cache.sortedDates;
+  const dates = data.map(d => d._date).filter(d => d instanceof Date && !isNaN(d.getTime())).sort((a, b) => a - b);
+  state._cache.sortedDates = dates;
+  return dates;
+}
+
+function resetFilters() {
+  state.filters = { year: '', quarter: '', month: '', week: '', day: '', dateFrom: '', dateTo: '', store: '' };
+  state._cache = { filteredData: null, sortedDates: null, filtersKey: null };
+  state.tablePage = 1;
+  ['filterStore', 'filterYear', 'filterQuarter', 'filterMonth', 'filterWeek', 'filterDay', 'filterDateFrom', 'filterDateTo'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  renderDashboard();
+  showToast('筛选已重置');
+}
+
+// ========== 数据聚合 ==========
+function getAggType(colName) {
+  const name = String(colName);
+  if (name.includes('率') || name.includes('占比') || name.includes('客单价') || 
+      name.includes('评分') || name.includes('星级') || name.includes('增长') ||
+      name.includes('差额') || name.includes('成本') || name.includes('倍数')) {
+    return 'avg';
+  }
+  return 'sum';
+}
+
+function aggregateMetric(data, colName, aggType) {
+  if (!aggType) aggType = getAggType(colName);
+  const values = data.map(d => Number(d[colName])).filter(v => !isNaN(v));
+  if (values.length === 0) return null;
+  if (aggType === 'avg') return values.reduce((a, b) => a + b, 0) / values.length;
+  return values.reduce((a, b) => a + b, 0);
+}
+
+function aggregateByDate(data, colName, period, aggType) {
+  if (!aggType) aggType = getAggType(colName);
+  const byKey = {};
+  
+  for (const row of data) {
+    if (!row._date) continue;
+    const val = Number(row[colName]);
+    if (isNaN(val)) continue;
+    
+    let key;
+    const d = row._date;
+    if (period === 'day') {
+      key = formatDateKey(d);
+    } else if (period === 'week') {
+      const weekStart = new Date(d);
+      weekStart.setDate(d.getDate() - d.getDay() + 1);
+      key = formatDateKey(weekStart);
+    } else if (period === 'month') {
+      key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    }
+    
+    if (!byKey[key]) byKey[key] = { date: d, values: [] };
+    byKey[key].values.push(val);
+  }
+  
+  const result = [];
+  const keys = Object.keys(byKey).sort();
+  for (const key of keys) {
+    const { date, values } = byKey[key];
+    const value = aggType === 'avg' 
+      ? values.reduce((a, b) => a + b, 0) / values.length 
+      : values.reduce((a, b) => a + b, 0);
+    result.push({ date: new Date(date), value, key });
+  }
+  return result;
+}
+
+// ========== 趋势计算 ==========
+function calcChange(current, previous) {
+  if (previous === null || previous === undefined || previous === 0 || isNaN(previous)) return null;
+  if (current === null || current === undefined || isNaN(current)) return null;
+  return ((current - previous) / Math.abs(previous)) * 100;
+}
+
+var _allDataDatesCache = { data: null, dates: null };
+function _getAllDataDates(allData) {
+  if (_allDataDatesCache.data === allData && _allDataDatesCache.dates) return _allDataDatesCache.dates;
+  const dates = allData.map(d => d._date).filter(d => d instanceof Date && !isNaN(d.getTime())).sort((a, b) => a - b);
+  _allDataDatesCache.data = allData;
+  _allDataDatesCache.dates = dates;
+  return dates;
+}
+
+function calcTrendByPeriod(allData, colName, periodType, aggType) {
+  // Get the latest date in the data (cached)
+  const dates = _getAllDataDates(allData);
+  if (dates.length === 0) return null;
+  const latestDate = dates[dates.length - 1];
+  
+  let currentStart, currentEnd, previousStart, previousEnd;
+  
+  if (periodType === 'day') {
+    currentEnd = new Date(latestDate);
+    currentStart = new Date(latestDate);
+    previousEnd = new Date(latestDate); previousEnd.setDate(previousEnd.getDate() - 1);
+    previousStart = new Date(previousEnd);
+  } else if (periodType === 'week') {
+    currentEnd = new Date(latestDate);
+    currentStart = new Date(latestDate); currentStart.setDate(currentStart.getDate() - 6);
+    previousEnd = new Date(currentStart); previousEnd.setDate(previousEnd.getDate() - 1);
+    previousStart = new Date(previousEnd); previousStart.setDate(previousStart.getDate() - 6);
+  } else if (periodType === 'month') {
+    currentEnd = new Date(latestDate);
+    currentStart = new Date(latestDate.getFullYear(), latestDate.getMonth(), 1);
+    previousEnd = new Date(currentStart); previousEnd.setDate(previousEnd.getDate() - 1);
+    previousStart = new Date(previousEnd.getFullYear(), previousEnd.getMonth(), 1);
+  } else if (periodType === 'year') {
+    currentEnd = new Date(latestDate);
+    currentStart = new Date(latestDate.getFullYear(), 0, 1);
+    previousEnd = new Date(currentStart); previousEnd.setDate(previousEnd.getDate() - 1);
+    previousStart = new Date(previousEnd.getFullYear(), 0, 1);
+  }
+  
+  const currentData = allData.filter(d => d._date >= currentStart && d._date <= currentEnd);
+  const previousData = allData.filter(d => d._date >= previousStart && d._date <= previousEnd);
+  
+  const currentVal = aggregateMetric(currentData, colName, aggType);
+  const previousVal = aggregateMetric(previousData, colName, aggType);
+  
+  return {
+    current: currentVal,
+    previous: previousVal,
+    change: calcChange(currentVal, previousVal)
+  };
+}
+
+function calcYoY(allData, colName, aggType) {
+  const dates = _getAllDataDates(allData);
+  if (dates.length === 0) return null;
+  const latestDate = dates[dates.length - 1];
+  
+  // Current month
+  const curStart = new Date(latestDate.getFullYear(), latestDate.getMonth(), 1);
+  const curEnd = new Date(latestDate.getFullYear(), latestDate.getMonth() + 1, 0);
+  // Same month last year
+  const prevStart = new Date(latestDate.getFullYear() - 1, latestDate.getMonth(), 1);
+  const prevEnd = new Date(latestDate.getFullYear() - 1, latestDate.getMonth() + 1, 0);
+  
+  const curData = allData.filter(d => d._date >= curStart && d._date <= curEnd);
+  const prevData = allData.filter(d => d._date >= prevStart && d._date <= prevEnd);
+  
+  const curVal = aggregateMetric(curData, colName, aggType);
+  const prevVal = aggregateMetric(prevData, colName, aggType);
+  
+  return { current: curVal, previous: prevVal, change: calcChange(curVal, prevVal) };
+}
+
+function calcMoM(allData, colName, aggType) {
+  const dates = _getAllDataDates(allData);
+  if (dates.length === 0) return null;
+  const latestDate = dates[dates.length - 1];
+  
+  // Current month
+  const curStart = new Date(latestDate.getFullYear(), latestDate.getMonth(), 1);
+  const curEnd = new Date(latestDate.getFullYear(), latestDate.getMonth() + 1, 0);
+  // Previous month
+  const prevStart = new Date(latestDate.getFullYear(), latestDate.getMonth() - 1, 1);
+  const prevEnd = new Date(curStart); prevEnd.setDate(prevEnd.getDate() - 1);
+  
+  const curData = allData.filter(d => d._date >= curStart && d._date <= curEnd);
+  const prevData = allData.filter(d => d._date >= prevStart && d._date <= prevEnd);
+  
+  const curVal = aggregateMetric(curData, colName, aggType);
+  const prevVal = aggregateMetric(prevData, colName, aggType);
+  
+  return { current: curVal, previous: prevVal, change: calcChange(curVal, prevVal) };
+}
+
+// ========== 获取当前平台的列 ==========
+function getPlatformColumns(platform) {
+  const sheet = state.sheets[state.currentSheet];
+  if (!sheet) return [];
+  
+  if (platform === 'total') {
+    // Return all platform columns
+    return [...sheet.numericCols.meituan, ...sheet.numericCols.dianping, ...sheet.numericCols.douyin];
+  }
+  return sheet.numericCols[platform] || [];
+}
+
+function getPrimaryMetrics(platform) {
+  const sheet = state.sheets[state.currentSheet];
+  if (!sheet) return [];
+  
+  const cols = getPlatformColumns(platform);
+  if (cols.length === 0) return [];
+  
+  // Priority keywords for each platform
+  const priorityKeywords = {
+    meituan: ['下单金额', '核销金额', '曝光人数', '访问人数', '下单人数', '核销人数', '客单价', '退款金额'],
+    dianping: ['下单金额', '核销金额', '曝光人数', '访问人数', '下单人数', '核销人数', '退款金额'],
+    douyin: ['成交金额', '核销金额', '播放次数', '访问人数', '成交人数', '核销人数', '退款金额'],
+    total: ['下单金额', '核销金额', '曝光人数', '访问人数', '下单人数', '核销人数', '成交金额']
+  };
+  
+  const keywords = priorityKeywords[platform] || [];
+  const result = [];
+  const used = new Set();
+  
+  // First pass: match priority keywords
+  for (const kw of keywords) {
+    const match = cols.find(c => !used.has(c.name) && c.name.includes(kw));
+    if (match) {
+      result.push(match);
+      used.add(match.name);
+    }
+    if (result.length >= 6) break;
+  }
+  
+  // Second pass: fill remaining
+  if (result.length < 4) {
+    for (const col of cols) {
+      if (!used.has(col.name)) {
+        result.push(col);
+        used.add(col.name);
+      }
+      if (result.length >= 6) break;
+    }
+  }
+  
+  return result;
+}
+
+// ========== Sparkline SVG ==========
+function createSparkline(values, color) {
+  if (!values || values.length < 2) return '';
+  const w = 100, h = 24;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min || 1;
+  const step = w / (values.length - 1);
+  const points = values.map((v, i) => `${i * step},${h - ((v - min) / range) * (h - 4) - 2}`).join(' ');
+  
+  return `<svg class="kpi-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    <polyline points="${points}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linejoin="round"/>
+    <circle cx="${(values.length - 1) * step}" cy="${h - ((values[values.length - 1] - min) / range) * (h - 4) - 2}" r="2" fill="${color}"/>
+  </svg>`;
+}
+
+// ========== 渲染：KPI 卡片 ==========
+function renderKPIs(filteredData, platform) {
+  const grid = document.getElementById('kpiGrid');
+  const metrics = getPlatformColumns(platform);
+
+  if (metrics.length === 0) {
+    grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; color:var(--ink-faded); padding:20px;">暂无可用指标数据</div>';
+    return;
+  }
+
+  const allData = state.sheets[state.currentSheet].data;
+
+  // 公共计算：日期范围 + 上期数据只算一次（原来每张卡片重复72次）
+  const dates = getSortedDates(filteredData);
+  let prevData = [];
+  if (dates.length > 0) {
+    const earliestDate = dates[0];
+    const latestDate = dates[dates.length - 1];
+    const periodDays = Math.round((latestDate - earliestDate) / 86400000) + 1;
+    const prevEnd = new Date(earliestDate);
+    prevEnd.setDate(prevEnd.getDate() - 1);
+    const prevStart = new Date(prevEnd);
+    prevStart.setDate(prevStart.getDate() - periodDays + 1);
+    prevData = allData.filter(d => d._date && d._date >= prevStart && d._date <= prevEnd);
+  }
+
+  grid.innerHTML = metrics.map((col, idx) => {
+    const aggType = getAggType(col.name);
+    const value = aggregateMetric(filteredData, col.name, aggType);
+    const prevVal = aggregateMetric(prevData, col.name, aggType);
+    const change = calcChange(value, prevVal);
+
+    // Sparkline data
+    const sparkData = aggregateByDate(filteredData, col.name, 'day', aggType);
+    const sparkValues = sparkData.map(d => d.value).slice(-10);
+    const sparkColor = change !== null && change >= 0 ? 'var(--accent-green)' : 'var(--accent-red)';
+
+    let changeClass = 'flat', changeIcon = '→';
+    if (change !== null) {
+      if (change > 0) { changeClass = 'up'; changeIcon = '↑'; }
+      else if (change < 0) { changeClass = 'down'; changeIcon = '↓'; }
+    }
+
+    const tapeColors = ['var(--tape-yellow)', 'var(--tape-green)'];
+    const isActive = state.activeMetric === col.name;
+
+    return `<div class="kpi-card${isActive ? ' active' : ''}" data-metric="${escapeAttr(col.name)}">
+      <div class="tape" style="background:${tapeColors[idx % 2]}"></div>
+      <span class="linkage-hint">${isActive ? '✓ 当前' : '点击联动'}</span>
+      <div class="kpi-name" title="${escapeAttr(col.displayName || col.name)}">${escapeHtml(col.displayName || col.name)}</div>
+      <div class="kpi-value">${formatNumber(value)}${aggType === 'avg' ? '<span class="unit">均值</span>' : ''}</div>
+      <div class="kpi-change ${changeClass}">${changeIcon} ${change !== null ? formatPercent(change) : '--'} <span style="color:var(--ink-faded); font-size:10px;">vs 上期</span></div>
+      ${createSparkline(sparkValues, sparkColor)}
+    </div>`;
+  }).join('');
+
+  // Update meta
+  const dateRange = getDateRangeText(filteredData);
+  document.getElementById('kpiMeta').textContent = `${platform === 'total' ? '全平台' : platform === 'meituan' ? '美团' : platform === 'dianping' ? '大众点评' : '抖音'} · ${dateRange}`;
+}
+
+function getDateRangeText(data) {
+  const dates = getSortedDates(data);
+  if (dates.length === 0) return '--';
+  return `${formatDate(dates[0])} ~ ${formatDate(dates[dates.length - 1])}`;
+}
+
+// ========== 渲染：趋势图 ==========
+function renderTrendChart(filteredData, platform) {
+  const canvas = document.getElementById('trendChart');
+  const ctx = canvas.getContext('2d');
+
+  const metricSelector = document.getElementById('metricSelector');
+  const colName = metricSelector.value;
+  if (!colName) {
+    if (state.charts.trend) { state.charts.trend.destroy(); state.charts.trend = null; }
+    return;
+  }
+
+  const aggType = getAggType(colName);
+  const period = state.currentPeriod;
+  let labels, datasets;
+
+  // For total view, show all platforms
+  if (platform === 'total') {
+    datasets = [];
+    const platformColors = {
+      meituan: '#d4943a',
+      dianping: '#c97842',
+      douyin: '#4a8a7a'
+    };
+    const platformLabels = { meituan: '美团', dianping: '大众点评', douyin: '抖音' };
+
+    // Find matching columns for each platform
+    const sheet = state.sheets[state.currentSheet];
+    let allKeys = new Set();
+    const platformData = {};
+
+    for (const p of ['meituan', 'dianping', 'douyin']) {
+      const cols = sheet.numericCols[p] || [];
+      const match = findMatchingColumn(cols, colName);
+      if (match) {
+        const aggregated = aggregateByDate(filteredData, match.name, period, aggType);
+        platformData[p] = aggregated;
+        aggregated.forEach(d => allKeys.add(d.key));
+      }
+    }
+
+    let sortedKeys = [...allKeys].sort();
+    labels = sortedKeys.map(k => {
+      if (period === 'month') return k;
+      return k.replace(/-/g, '/').slice(5);
+    });
+
+    for (const p of ['meituan', 'dianping', 'douyin']) {
+      if (!platformData[p]) continue;
+      const dataMap = {};
+      platformData[p].forEach(d => { dataMap[d.key] = d.value; });
+
+      datasets.push({
+        label: platformLabels[p],
+        data: sortedKeys.map(k => dataMap[k] || null),
+        borderColor: platformColors[p],
+        backgroundColor: platformColors[p] + '20',
+        borderWidth: 2,
+        tension: 0.3,
+        pointRadius: 3,
+        pointHoverRadius: 5,
+        spanGaps: true
+      });
+    }
+
+    if (datasets.length === 0) {
+      // Fallback: just use the selected column
+      const aggregated = aggregateByDate(filteredData, colName, period, aggType);
+      datasets.push({
+        label: getDisplayName(colName),
+        data: aggregated.map(d => d.value),
+        borderColor: '#d4943a',
+        backgroundColor: '#d4943a20',
+        borderWidth: 2,
+        tension: 0.3,
+        pointRadius: 3,
+        pointHoverRadius: 5
+      });
+      sortedKeys = aggregated.map(d => d.key);
+    }
+
+    state.chartKeys = sortedKeys;
+  } else {
+    // Single platform: find the matching column
+    const sheet = state.sheets[state.currentSheet];
+    const cols = sheet.numericCols[platform] || [];
+    const match = findMatchingColumn(cols, colName);
+
+    const useCol = match ? match.name : colName;
+    const aggregated = aggregateByDate(filteredData, useCol, period, aggType);
+
+    labels = aggregated.map(d => {
+      if (period === 'month') return d.key;
+      return d.key.replace(/-/g, '/').slice(5);
+    });
+
+    const platformColors = {
+      meituan: '#d4943a',
+      dianping: '#c97842',
+      douyin: '#4a8a7a'
+    };
+    const color = platformColors[platform] || '#d4943a';
+
+    state.chartKeys = aggregated.map(d => d.key);
+    datasets = [{
+      label: getDisplayName(useCol),
+      data: aggregated.map(d => d.value),
+      borderColor: color,
+      backgroundColor: color + '20',
+      borderWidth: 2,
+      tension: 0.3,
+      pointRadius: 3,
+      pointHoverRadius: 5,
+      fill: true
+    }];
+  }
+
+  // 增量更新：复用已有chart实例，避免destroy+new的开销
+  if (state.charts.trend) {
+    state.charts.trend.data.labels = labels;
+    state.charts.trend.data.datasets = datasets;
+    state.charts.trend.options = getChartOptions(period);
+    state.charts.trend.update('none');
+  } else {
+    state.charts.trend = new Chart(ctx, {
+      type: 'line',
+      data: { labels, datasets },
+      options: getChartOptions(period)
+    });
+  }
+}
+
+function getKeywordFromName(name) {
+  return name.replace(/^[MPD][_]?/, '').replace(/\(.*?\)/g, '').replace(/（.*?）/g, '').replace(/_\d+$/, '').trim();
+}
+
+function getDisplayName(name) {
+  const sheet = state.sheets[state.currentSheet];
+  if (!sheet) return name;
+  const col = sheet.columns.find(c => c.name === name);
+  return col ? (col.displayName || col.name) : name;
+}
+
+function findMatchingColumn(cols, colName) {
+  const keyword = getKeywordFromName(colName);
+  return cols.find(c => c.name === colName) ||
+         cols.find(c => getKeywordFromName(c.name) === keyword) ||
+         cols.find(c => c.name.includes(keyword)) ||
+         cols.find(c => keyword.includes(getKeywordFromName(c.name)));
+}
+
+function getChartOptions(period) {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    onClick: function(event, elements) {
+      if (elements.length === 0) return;
+      var idx = elements[0].index;
+      var keys = state.chartKeys || [];
+      if (idx < 0 || idx >= keys.length) return;
+      var dateKey = keys[idx];
+      if (!dateKey) return;
+      if (period === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+        selectDateFromChart(dateKey);
+      } else if (period === 'month' && /^\d{4}-\d{2}$/.test(dateKey)) {
+        var month = parseInt(dateKey.split('-')[1]);
+        state.filters.month = String(month);
+        var monthSel = document.getElementById('filterMonth');
+        if (monthSel) monthSel.value = String(month);
+        renderDashboard();
+        showToast('已联动筛选月份: ' + dateKey, 'success');
+      } else {
+        showToast('当前周期: ' + dateKey + '（切换到按日可点击联动筛选）', '');
+      }
+    },
+    onHover: (event, elements) => {
+      event.native.target.style.cursor = elements.length > 0 ? 'pointer' : 'default';
+    },
+    plugins: {
+      legend: {
+        position: 'top',
+        labels: { font: { family: 'Georgia, serif', size: 12 }, color: '#3d3528' }
+      },
+      tooltip: {
+        backgroundColor: '#3d3528',
+        titleColor: '#f5efe0',
+        bodyColor: '#f5efe0',
+        titleFont: { family: 'Georgia, serif', size: 13 },
+        bodyFont: { family: 'Georgia, serif', size: 12 },
+        padding: 10,
+        borderColor: '#d4943a',
+        borderWidth: 1,
+        callbacks: {
+          label: ctx => `${ctx.dataset.label}: ${formatNumber(ctx.parsed.y)}`
+        }
+      }
+    },
+    scales: {
+      x: {
+        grid: { color: 'rgba(201,185,154,0.2)', drawBorder: false },
+        ticks: { font: { family: 'Georgia, serif', size: 11 }, color: '#6b5d48', maxRotation: 45 }
+      },
+      y: {
+        grid: { color: 'rgba(201,185,154,0.2)', drawBorder: false },
+        ticks: { 
+          font: { family: 'Georgia, serif', size: 11 }, color: '#6b5d48',
+          callback: v => formatNumber(v)
+        }
+      }
+    }
+  };
+}
+
+// ========== 渲染：趋势卡片 ==========
+function renderTrendCards(filteredData, platform) {
+  const container = document.getElementById('trendCards');
+  const metricSelector = document.getElementById('metricSelector');
+  const colName = metricSelector.value;
+  if (!colName) { container.innerHTML = ''; return; }
+  
+  const allData = state.sheets[state.currentSheet].data;
+  const aggType = getAggType(colName);
+  
+  // Find the actual column for this platform
+  const sheet = state.sheets[state.currentSheet];
+  let useCol = colName;
+  if (platform !== 'total') {
+    const cols = sheet.numericCols[platform] || [];
+    const match = findMatchingColumn(cols, colName);
+    if (match) useCol = match.name;
+  } else {
+    // For total, find a matching column across platforms
+    const allCols = [...sheet.numericCols.meituan, ...sheet.numericCols.dianping, ...sheet.numericCols.douyin];
+    const match = findMatchingColumn(allCols, colName);
+    if (match) useCol = match.name;
+  }
+  
+  const periods = [
+    { key: 'day', label: '近一天', icon: '☀️', detail: '日环比' },
+    { key: 'week', label: '近一周', icon: '📅', detail: '周环比' },
+    { key: 'month', label: '近一月', icon: '🗓️', detail: '月环比' },
+    { key: 'year', label: '近一年', icon: '📈', detail: '年同比' }
+  ];
+  
+  container.innerHTML = periods.map(p => {
+    const trend = calcTrendByPeriod(allData, useCol, p.key, aggType);
+    let changeClass = 'flat', arrow = '→';
+    if (trend && trend.change !== null) {
+      if (trend.change > 0) { changeClass = 'up'; arrow = '↑'; }
+      else if (trend.change < 0) { changeClass = 'down'; arrow = '↓'; }
+    }
+    
+    return `<div class="trend-card">
+      <div class="trend-label">${p.label} <span style="font-size:14px">${p.icon}</span></div>
+      <div class="trend-value ${changeClass}">${trend ? (arrow + ' ' + formatPercent(trend.change)) : '--'}</div>
+      <div class="trend-detail">${trend ? `当前: ${formatNumber(trend.current)} | 上期: ${formatNumber(trend.previous)}` : '数据不足'}</div>
+      <svg class="trend-bg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 17l6-6 4 4 8-8"/></svg>
+    </div>`;
+  }).join('');
+  
+  document.getElementById('trendMeta').textContent = `指标: ${getDisplayName(useCol)}`;
+}
+
+// ========== 渲染：同环比卡片 ==========
+function renderComparisonCards(filteredData, platform) {
+  const container = document.getElementById('comparisonCards');
+  const metricSelector = document.getElementById('metricSelector');
+  const colName = metricSelector.value;
+  if (!colName) { container.innerHTML = ''; return; }
+  
+  const allData = state.sheets[state.currentSheet].data;
+  const aggType = getAggType(colName);
+  
+  const sheet = state.sheets[state.currentSheet];
+  let useCol = colName;
+  if (platform !== 'total') {
+    const cols = sheet.numericCols[platform] || [];
+    const match = findMatchingColumn(cols, colName);
+    if (match) useCol = match.name;
+  } else {
+    const allCols = [...sheet.numericCols.meituan, ...sheet.numericCols.dianping, ...sheet.numericCols.douyin];
+    const match = findMatchingColumn(allCols, colName);
+    if (match) useCol = match.name;
+  }
+
+  const yoy = calcYoY(allData, useCol, aggType);
+  const mom = calcMoM(allData, useCol, aggType);
+  
+  const renderCard = (data, label, stampText, stampClass) => {
+    let changeClass = 'flat', arrow = '→';
+    if (data && data.change !== null) {
+      if (data.change > 0) { changeClass = 'up'; arrow = '↑'; }
+      else if (data.change < 0) { changeClass = 'down'; arrow = '↓'; }
+    }
+    return `<div class="comp-card">
+      <div class="comp-stamp ${stampClass}">${stampText}</div>
+      <div class="comp-info">
+        <div class="comp-label">${label}</div>
+        <div class="comp-value ${changeClass}">${data ? (arrow + ' ' + formatPercent(data.change)) : '--'}</div>
+        <div class="comp-detail">${data ? `本期: ${formatNumber(data.current)} | 对比期: ${formatNumber(data.previous)}` : '数据不足'}</div>
+      </div>
+    </div>`;
+  };
+  
+  container.innerHTML = 
+    renderCard(yoy, '同比增长 (YoY)', '同比<br>YoY', 'yoy') +
+    renderCard(mom, '环比增长 (MoM)', '环比<br>MoM', 'mom');
+  
+  document.getElementById('compMeta').textContent = `指标: ${getDisplayName(useCol)}`;
+}
+
+// ========== 渲染：平台对比图 ==========
+function renderPlatformComparison(filteredData) {
+  const section = document.getElementById('platformComparisonSection');
+  const canvas = document.getElementById('platformChart');
+  const ctx = canvas.getContext('2d');
+
+  const sheet = state.sheets[state.currentSheet];
+  
+  // Find common metrics across platforms
+  const metricKeywords = ['下单金额', '核销金额', '曝光人数', '访问人数', '下单人数', '核销人数'];
+  const platforms = [
+    { key: 'meituan', label: '美团', color: '#d4943a' },
+    { key: 'dianping', label: '大众点评', color: '#c97842' },
+    { key: 'douyin', label: '抖音', color: '#4a8a7a' }
+  ];
+  
+  // Find the best common metric
+  let metricName = null;
+  for (const kw of metricKeywords) {
+    const hasAll = platforms.every(p => {
+      const cols = sheet.numericCols[p.key] || [];
+      return cols.some(c => c.name.includes(kw));
+    });
+    if (hasAll) { metricName = kw; break; }
+  }
+  
+  if (!metricName) {
+    // Fallback: just find any metric available in at least 2 platforms
+    for (const kw of metricKeywords) {
+      const count = platforms.filter(p => {
+        const cols = sheet.numericCols[p.key] || [];
+        return cols.some(c => c.name.includes(kw));
+      }).length;
+      if (count >= 2) { metricName = kw; break; }
+    }
+  }
+  
+  if (!metricName) {
+    section.style.display = 'none';
+    return;
+  }
+  
+  section.style.display = 'block';
+  
+  const labels = platforms.map(p => p.label);
+  const values = platforms.map(p => {
+    const cols = sheet.numericCols[p.key] || [];
+    const match = cols.find(c => c.name.includes(metricName));
+    if (!match) return 0;
+    return aggregateMetric(filteredData, match.name, getAggType(match.name)) || 0;
+  });
+  
+  const chartData = {
+    labels,
+    datasets: [{
+      label: metricName,
+      data: values,
+      backgroundColor: platforms.map(p => p.color + 'cc'),
+      borderColor: platforms.map(p => p.color),
+      borderWidth: 2,
+      borderRadius: 4
+    }]
+  };
+  const chartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#3d3528',
+        titleColor: '#f5efe0',
+        bodyColor: '#f5efe0',
+        padding: 10,
+        callbacks: { label: ctx => `${metricName}: ${formatNumber(ctx.parsed.y)}` }
+      }
+    },
+    scales: {
+      x: { grid: { display: false }, ticks: { font: { family: 'Georgia, serif', size: 13 }, color: '#3d3528' } },
+      y: { grid: { color: 'rgba(201,185,154,0.2)' }, ticks: { font: { family: 'Georgia, serif', size: 11 }, color: '#6b5d48', callback: v => formatNumber(v) } }
+    }
+  };
+
+  if (state.charts.platform) {
+    state.charts.platform.data = chartData;
+    state.charts.platform.options = chartOptions;
+    state.charts.platform.update('none');
+  } else {
+    state.charts.platform = new Chart(ctx, {
+      type: 'bar',
+      data: chartData,
+      options: chartOptions
+    });
+  }
+  
+  document.getElementById('platformCompMeta').textContent = `对比指标: ${metricName}`;
+}
+
+// ========== 渲染：数据表格 ==========
+function renderDataTable(filteredData, platform) {
+  const table = document.getElementById('dataTable');
+  const sheet = state.sheets[state.currentSheet];
+
+  // Determine which columns to show - show ALL columns
+  const commonColNames = ['日期', '时间', '周期', '门店', '省份', '城市', '统计日期', '报告日期', '督导', '门店评级', '工位数', '经营评分', '牌级', '是否关店'];
+  const dateColName = sheet.dateCol || '日期';
+  let displayCols;
+
+  if (platform === 'total') {
+    // Show all common columns + ALL numeric columns from all platforms
+    displayCols = [
+      ...sheet.columns.filter(c => commonColNames.some(cc => c.name.includes(cc))),
+      ...getPlatformColumns('total')
+    ];
+  } else {
+    // Show all common columns + ALL numeric columns for this platform + shared numeric columns
+    const platformCols = sheet.numericCols[platform] || [];
+    const sharedCols = sheet.numericCols.shared || [];
+    displayCols = [
+      ...sheet.columns.filter(c => commonColNames.some(cc => c.name.includes(cc))),
+      ...platformCols,
+      ...sharedCols
+    ];
+  }
+
+  // Remove duplicates
+  const seen = new Set();
+  displayCols = displayCols.filter(c => {
+    if (seen.has(c.name)) return false;
+    seen.add(c.name);
+    return true;
+  });
+
+  if (displayCols.length === 0) {
+    table.innerHTML = '<tr><td style="padding:20px; text-align:center;">暂无数据</td></tr>';
+    document.getElementById('tableCount').textContent = '0 条记录';
+    return;
+  }
+
+  // Sort data
+  const sortedData = [...filteredData].sort((a, b) => {
+    if (state.sortState.col) {
+      const va = a[state.sortState.col];
+      const vb = b[state.sortState.col];
+      const na = Number(va), nb = Number(vb);
+      if (!isNaN(na) && !isNaN(nb)) return (na - nb) * state.sortState.dir;
+      return String(va || '').localeCompare(String(vb || '')) * state.sortState.dir;
+    }
+    const da = a._date ? a._date.getTime() : 0;
+    const db = b._date ? b._date.getTime() : 0;
+    return db - da;
+  });
+
+  // 分页：只渲染当前页的数据（原来全量渲染5904行×91列≈53万DOM节点）
+  const pageSize = state.tablePageSize;
+  const totalPages = Math.ceil(sortedData.length / pageSize);
+  if (state.tablePage > totalPages) state.tablePage = 1;
+  if (state.tablePage < 1) state.tablePage = 1;
+  const startIdx = (state.tablePage - 1) * pageSize;
+  const pageData = sortedData.slice(startIdx, startIdx + pageSize);
+
+  // Header
+  const headerHtml = '<thead><tr>' + displayCols.map(c => {
+    const sortIcon = state.sortState.col === c.name ? (state.sortState.dir > 0 ? '▼' : '▲') : '';
+    return `<th data-sort="${escapeAttr(c.name)}">${escapeHtml(c.displayName || c.name)}<span class="sort-icon">${sortIcon}</span></th>`;
+  }).join('') + '</tr></thead>';
+
+  // Body — 只渲染当前页的行
+  const bodyHtml = '<tbody>' + pageData.map(row => {
+    const storeVal = row._store !== null && row._store !== undefined ? String(row._store) : '';
+    const storeAttr = storeVal ? ` data-store="${escapeAttr(storeVal)}" title="点击联动筛选此店铺"` : '';
+    return `<tr${storeAttr}>` + displayCols.map(c => {
+      let val = row[c.name];
+      let cls = '';
+      if (c.name === dateColName && row._date) {
+        val = formatDate(row._date);
+      } else if (typeof val === 'number' || (val && !isNaN(Number(val)) && val !== '')) {
+        val = formatNumber(Number(val));
+        cls = 'num';
+      } else if (val === null || val === undefined || val === '') {
+        val = '--';
+        cls = '';
+      } else {
+        val = escapeHtml(val);
+      }
+      return `<td class="${cls}">${val}</td>`;
+    }).join('') + '</tr>';
+  }).join('') + '</tbody>';
+
+  table.innerHTML = headerHtml + bodyHtml;
+  document.getElementById('tableCount').textContent =
+    `${filteredData.length} 条记录 · 第 ${state.tablePage}/${totalPages} 页`;
+
+  // 渲染分页控件
+  renderPagination(totalPages);
+}
+
+function renderPagination(totalPages) {
+  const container = document.getElementById('tablePagination');
+  if (!container) return;
+  if (totalPages <= 1) { container.innerHTML = ''; container.style.display = 'none'; return; }
+  container.style.display = 'flex';
+
+  const cur = state.tablePage;
+  let html = '';
+  const btnStyle = 'padding:4px 10px;border:1px solid var(--ink-faded);background:var(--paper-bg);cursor:pointer;border-radius:3px;';
+  const activeStyle = 'padding:4px 10px;border:1px solid var(--accent-amber);background:var(--accent-amber-light);cursor:pointer;border-radius:3px;font-weight:bold;';
+  const disabledStyle = 'padding:4px 10px;border:1px solid var(--ink-faded);opacity:0.4;cursor:default;border-radius:3px;';
+
+  html += `<button data-page="${cur - 1}" style="${cur <= 1 ? disabledStyle : btnStyle}" ${cur <= 1 ? 'disabled' : ''}>上一页</button>`;
+
+  // 显示页码：当前页前后各2页
+  let startP = Math.max(1, cur - 2);
+  let endP = Math.min(totalPages, cur + 2);
+  if (startP > 1) html += `<span style="padding:4px;">...</span>`;
+  for (let i = startP; i <= endP; i++) {
+    html += `<button data-page="${i}" style="${i === cur ? activeStyle : btnStyle}">${i}</button>`;
+  }
+  if (endP < totalPages) html += `<span style="padding:4px;">...</span>`;
+
+  html += `<button data-page="${cur + 1}" style="${cur >= totalPages ? disabledStyle : btnStyle}" ${cur >= totalPages ? 'disabled' : ''}>下一页</button>`;
+  html += `<span style="margin-left:8px;color:var(--ink-faded);">共 ${totalPages} 页</span>`;
+
+  container.innerHTML = html;
+}
+
+function sortTable(colName) {
+  if (state.sortState.col === colName) {
+    state.sortState.dir *= -1;
+  } else {
+    state.sortState.col = colName;
+    state.sortState.dir = 1;
+  }
+  state.tablePage = 1;
+  renderDataTable(getFilteredData(), state.currentPlatform);
+}
+
+// ========== 数据联动 ==========
+function selectMetric(colName) {
+  state.activeMetric = colName;
+  state.currentMetric = colName;
+
+  var selector = document.getElementById('metricSelector');
+  if (selector) selector.value = colName;
+
+  var filteredData = getFilteredData();
+
+  renderKPIs(filteredData, state.currentPlatform);
+  renderTrendChart(filteredData, state.currentPlatform);
+  renderTrendCards(filteredData, state.currentPlatform);
+  renderComparisonCards(filteredData, state.currentPlatform);
+
+  var displayName = colName;
+  var sheet = state.sheets[state.currentSheet];
+  if (sheet) {
+    var col = sheet.columns.find(function(c) { return c.name === colName; });
+    if (col) displayName = col.displayName || col.name;
+  }
+  showToast('已联动至指标: ' + displayName, 'success');
+}
+
+function selectStoreFromRow(storeName) {
+  if (!storeName && storeName !== 0) return;
+  var storeVal = String(storeName);
+  state.filters.store = storeVal;
+  state._cache = { filteredData: null, sortedDates: null, filtersKey: null };
+  state.tablePage = 1;
+  var storeSel = document.getElementById('filterStore');
+  if (storeSel) storeSel.value = storeVal;
+  renderDashboard();
+  showToast('已联动筛选店铺: ' + storeVal, 'success');
+}
+
+function selectDateFromChart(dateKey) {
+  if (!dateKey) return;
+  state.filters.day = dateKey;
+  state._cache = { filteredData: null, sortedDates: null, filtersKey: null };
+  state.tablePage = 1;
+  var daySel = document.getElementById('filterDay');
+  if (daySel) daySel.value = dateKey;
+  renderDashboard();
+  showToast('已联动筛选日期: ' + dateKey.replace(/-/g, '/'), 'success');
+}
+
+// ========== 渲染：指标选择器 ==========
+function renderMetricSelector(platform) {
+  const selector = document.getElementById('metricSelector');
+  const metrics = getPlatformColumns(platform);
+
+  const currentValue = selector.value;
+  selector.innerHTML = metrics.map(c => `<option value="${escapeAttr(c.name)}">${escapeHtml(c.displayName || c.name)}</option>`).join('');
+
+  // Try to keep the same metric, or select the first one
+  if (currentValue && metrics.find(c => c.name === currentValue)) {
+    selector.value = currentValue;
+    if (!state.activeMetric) state.activeMetric = currentValue;
+  } else if (metrics.length > 0) {
+    selector.value = metrics[0].name;
+    state.currentMetric = metrics[0].name;
+    if (!state.activeMetric) state.activeMetric = metrics[0].name;
+  }
+}
+
+// ========== 主渲染函数 ==========
+function renderDashboard() {
+  const platform = state.currentPlatform;
+  const filteredData = getFilteredData();
+  
+  if (filteredData.length === 0) {
+    document.getElementById('dashboardContent').style.display = 'none';
+    document.getElementById('emptyState').style.display = 'flex';
+    document.getElementById('emptyState').innerHTML = `
+      <svg class="empty-cat" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <ellipse cx="60" cy="70" rx="35" ry="30"/>
+        <path d="M35 48 L28 28 L45 42"/>
+        <path d="M85 48 L92 28 L75 42"/>
+        <text x="60" y="75" text-anchor="middle" font-size="20" fill="currentColor" opacity="0.3">?</text>
+      </svg>
+      <h2>没有匹配的数据</h2>
+      <p>当前筛选条件下没有数据，请调整筛选器后重试。</p>
+    `;
+    return;
+  }
+  
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('dashboardContent').style.display = 'block';
+  
+  // Render metric selector first
+  renderMetricSelector(platform);
+  
+  // Render all sections
+  renderKPIs(filteredData, platform);
+  renderTrendChart(filteredData, platform);
+  renderTrendCards(filteredData, platform);
+  renderComparisonCards(filteredData, platform);
+  
+  if (platform === 'total') {
+    renderPlatformComparison(filteredData);
+  } else {
+    document.getElementById('platformComparisonSection').style.display = 'none';
+  }
+  
+  renderDataTable(filteredData, platform);
+  
+  // Pencil note
+  const note = document.getElementById('pencilNote');
+  const dateRange = getDateRangeText(filteredData);
+  const platformName = platform === 'total' ? '全平台' : platform === 'meituan' ? '美团' : platform === 'dianping' ? '大众点评' : '抖音';
+  note.textContent = `※ 编辑批注：本版数据涵盖 ${platformName} ${dateRange}，共 ${filteredData.length} 条记录。数据来源：${state.currentSheet}`;
+}
+
+// ========== Sheet 切换 ==========
+function renderSheetTabs() {
+  const container = document.getElementById('sheetTabs');
+  const sheetNames = Object.keys(state.sheets);
+  container.innerHTML = sheetNames.map(name =>
+    `<button class="sheet-tab ${name === state.currentSheet ? 'active' : ''}" data-sheet="${escapeAttr(name)}">${escapeHtml(name)}</button>`
+  ).join('');
+  document.getElementById('sheetSection').style.display = 'block';
+}
+
+function switchSheet(name) {
+  state.currentSheet = name;
+  state.sortState = { col: null, dir: 1 };
+  
+  // Update sheet tabs
+  document.querySelectorAll('.sheet-tab').forEach(t => {
+    t.classList.toggle('active', t.textContent === name);
+  });
+  
+  // Rebuild filters
+  buildFilterOptions();
+  resetFilters();
+  
+  // Update badges
+  updateBadges();
+  
+  renderDashboard();
+  showToast(`已切换到「${name}」`);
+}
+
+// ========== 更新徽章 ==========
+function updateBadges() {
+  const sheet = state.sheets[state.currentSheet];
+  if (!sheet) return;
+  
+  document.getElementById('badge-total').textContent = sheet.data.length;
+  document.getElementById('badge-meituan').textContent = `M·${sheet.numericCols.meituan?.length || 0}`;
+  document.getElementById('badge-dianping').textContent = `P·${sheet.numericCols.dianping?.length || 0}`;
+  document.getElementById('badge-douyin').textContent = `D·${sheet.numericCols.douyin?.length || 0}`;
+}
+
+// ========== 事件处理 ==========
+function handleFileUpload(file) {
+  if (!file) return;
+
+  // 检查文件类型
+  const fileName = file.name.toLowerCase();
+  if (!fileName.endsWith('.xlsx') && !fileName.endsWith('.xls')) {
+    showToast('请上传 .xlsx 或 .xls 格式的文件', 'error');
+    return;
+  }
+
+  // 检查 XLSX 库是否已加载
+  if (typeof XLSX === 'undefined') {
+    showToast('SheetJS 库未加载成功，正在尝试重新加载...', 'error');
+    // 尝试重新加载
+    var s = document.createElement('script');
+    s.src = 'assets/xlsx.full.min.js';
+    s.onload = function() {
+      showToast('SheetJS 库已重新加载，请再次上传文件', 'success');
+      updateLibStatus(true);
+    };
+    s.onerror = function() {
+      showToast('SheetJS 库加载失败，请刷新页面重试', 'error');
+    };
+    document.head.appendChild(s);
+    return;
+  }
+
+  console.log('=== 开始处理文件 ===');
+  console.log('文件名:', file.name);
+  console.log('文件大小:', (file.size / 1024 / 1024).toFixed(2), 'MB');
+  console.log('文件类型:', file.type);
+  console.log('XLSX 库版本:', XLSX.version);
+
+  const loading = document.getElementById('loadingOverlay');
+  loading.style.display = 'flex';
+
+  // 大文件警告
+  if (file.size > 10 * 1024 * 1024) {
+    console.warn('文件较大 (' + (file.size / 1024 / 1024).toFixed(1) + 'MB)，解析可能需要较长时间');
+  }
+
+  const reader = new FileReader();
+  reader.onerror = function() {
+    loading.style.display = 'none';
+    console.error('FileReader 错误:', reader.error);
+    showToast('文件读取失败: ' + (reader.error ? reader.error.message : '未知错误'), 'error');
+  };
+
+  reader.onprogress = function(e) {
+    if (e.lengthComputable) {
+      var pct = Math.round((e.loaded / e.total) * 100);
+      console.log('文件读取进度:', pct + '%');
+    }
+  };
+
+  reader.onload = function(e) {
+    const arrayBuffer = e.target.result;
+    console.log('文件读取成功，大小:', arrayBuffer.byteLength, 'bytes');
+
+    var loadingText = loading.querySelector('p');
+    if (loadingText) loadingText.textContent = '正在解析 Excel，请稍候...';
+
+    var parseDone = false;
+    var parseTimeout = setTimeout(function() {
+      if (!parseDone) {
+        parseDone = true;
+        loading.style.display = 'none';
+        if (loadingText) loadingText.textContent = '正在解析数据，猫咪编辑们加班中...';
+        showToast('解析超时，文件可能过大。请尝试使用较小的文件或刷新页面重试', 'error');
+      }
+    }, 60000);
+
+    // Defer heavy parsing to allow loading overlay to render
+    setTimeout(function() {
+      if (parseDone) return;
+      try {
+        console.log('开始解析 Excel...');
+        const sheetNames = parseWorkbook(arrayBuffer);
+        console.log('解析成功，可用数据表:', sheetNames);
+
+        if (loadingText) loadingText.textContent = '正在生成看板...';
+
+        // Defer rendering to allow progress update
+        setTimeout(function() {
+          if (parseDone) return;
+          try {
+            // Show filter section
+            document.getElementById('filterSection').style.display = 'block';
+
+            // Render sheet tabs
+            renderSheetTabs();
+
+            // Build filters
+            buildFilterOptions();
+            resetFilters();
+
+            // Update badges
+            updateBadges();
+
+            // Render dashboard
+            renderDashboard();
+
+            // File info
+            document.getElementById('fileInfo').textContent =
+              `✓ ${file.name} (${(file.size / 1024).toFixed(0)}KB) · ${sheetNames.length} 个数据表`;
+
+            showToast(`数据加载成功！共 ${sheetNames.length} 个数据表`, 'success');
+          } catch (err) {
+            console.error('=== 渲染失败 ===');
+            console.error('错误消息:', err.message);
+            console.error('错误堆栈:', err.stack);
+            showToast('渲染失败: ' + (err.message || String(err)), 'error');
+          } finally {
+            parseDone = true;
+            clearTimeout(parseTimeout);
+            if (loadingText) loadingText.textContent = '正在解析数据，猫咪编辑们加班中...';
+            loading.style.display = 'none';
+          }
+        }, 30);
+      } catch (err) {
+        console.error('=== 解析失败 ===');
+        console.error('错误消息:', err.message);
+        console.error('错误堆栈:', err.stack);
+        console.error('错误对象:', err);
+
+        var errMsg = err.message || String(err);
+        var userMsg = '解析失败: ' + errMsg;
+        if (errMsg.includes('未找到') || errMsg.includes('日期')) {
+          userMsg = '解析失败：未找到包含日期数据的工作表。\n请确认 Excel 文件中有包含"日期"列的数据表。';
+        } else if (errMsg.includes('memory') || errMsg.includes('memory') || errMsg.includes('allocation')) {
+          userMsg = '解析失败：文件太大导致内存不足，请尝试使用较小的文件。';
+        } else if (errMsg.includes('corrupt') || errMsg.includes('invalid') || errMsg.includes('format')) {
+          userMsg = '解析失败：文件格式可能已损坏，请检查文件是否可以正常打开。';
+        }
+        showToast(userMsg, 'error');
+        parseDone = true;
+        clearTimeout(parseTimeout);
+        if (loadingText) loadingText.textContent = '正在解析数据，猫咪编辑们加班中...';
+        loading.style.display = 'none';
+      }
+    }, 50);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ========== 初始化 ==========
+var _initDone = false;
+function init() {
+  if (_initDone) return;
+  _initDone = true;
+
+  // Check protocol - file:// may cause asset loading issues
+  if (location.protocol === 'file:') {
+    var status = document.getElementById('libStatus');
+    if (status) {
+      status.innerHTML = '⚠ 检测到直接打开HTML文件，依赖库可能加载失败<br>建议通过本地服务器访问: http://localhost:8765/猫咪生活报-数据看板.html';
+      status.style.color = 'var(--accent-red)';
+    }
+  }
+
+  // Set today's date
+  const today = new Date();
+  document.getElementById('todayDate').textContent =
+    `${today.getMonth() + 1}月${today.getDate()}日`;
+  const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  document.getElementById('todayWeekday').textContent =
+    `${weekdays[today.getDay()]} · ${today.getFullYear()}年`;
+
+  // File upload
+  const fileInput = document.getElementById('fileInput');
+  fileInput.addEventListener('click', function() { this.value = null; });
+  fileInput.addEventListener('change', (e) => {
+    if (e.target.files[0]) handleFileUpload(e.target.files[0]);
+  });
+
+  // Drag & drop
+  const uploadZone = document.getElementById('uploadZone');
+  uploadZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadZone.classList.add('dragover');
+  });
+  uploadZone.addEventListener('dragleave', () => {
+    uploadZone.classList.remove('dragover');
+  });
+  uploadZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadZone.classList.remove('dragover');
+    if (e.dataTransfer.files[0]) handleFileUpload(e.dataTransfer.files[0]);
+  });
+
+  // Platform navigation
+  document.querySelectorAll('.nav-item[data-platform]').forEach(item => {
+    item.addEventListener('click', () => {
+      document.querySelectorAll('.nav-item[data-platform]').forEach(n => n.classList.remove('active'));
+      item.classList.add('active');
+      state.currentPlatform = item.dataset.platform;
+      state.sortState = { col: null, dir: 1 };
+      state.activeMetric = null;
+      renderDashboard();
+    });
+  });
+
+  // Filter changes — 防抖：快速切换筛选时只执行最后一次
+  const debouncedRender = debounce(() => renderDashboard(), 150);
+  ['filterStore', 'filterYear', 'filterQuarter', 'filterMonth', 'filterWeek', 'filterDay'].forEach(id => {
+    document.getElementById(id).addEventListener('change', (e) => {
+      state.filters[id.replace('filter', '').toLowerCase()] = e.target.value;
+      state._cache = { filteredData: null, sortedDates: null, filtersKey: null };
+      state.tablePage = 1;
+      debouncedRender();
+    });
+  });
+
+  document.getElementById('filterDateFrom').addEventListener('change', (e) => {
+    state.filters.dateFrom = e.target.value;
+    state._cache = { filteredData: null, sortedDates: null, filtersKey: null };
+    state.tablePage = 1;
+    debouncedRender();
+  });
+  document.getElementById('filterDateTo').addEventListener('change', (e) => {
+    state.filters.dateTo = e.target.value;
+    state._cache = { filteredData: null, sortedDates: null, filtersKey: null };
+    state.tablePage = 1;
+    debouncedRender();
+  });
+
+  // 分页控件点击委托
+  document.getElementById('tablePagination').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-page]');
+    if (btn && !btn.disabled) {
+      const page = parseInt(btn.dataset.page);
+      if (page >= 1) {
+        state.tablePage = page;
+        renderDataTable(getFilteredData(), state.currentPlatform);
+      }
+    }
+  });
+
+  // Metric selector
+  document.getElementById('metricSelector').addEventListener('change', () => {
+    state.currentMetric = document.getElementById('metricSelector').value;
+    state.activeMetric = state.currentMetric;
+    const filteredData = getFilteredData();
+    renderKPIs(filteredData, state.currentPlatform);
+    renderTrendChart(filteredData, state.currentPlatform);
+    renderTrendCards(filteredData, state.currentPlatform);
+    renderComparisonCards(filteredData, state.currentPlatform);
+  });
+
+  // Period tabs
+  document.querySelectorAll('.period-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.period-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      state.currentPeriod = tab.dataset.period;
+      const filteredData = getFilteredData();
+      renderTrendChart(filteredData, state.currentPlatform);
+    });
+  });
+
+  // KPI card click delegation (XSS-safe: uses data-metric attribute)
+  document.getElementById('kpiGrid').addEventListener('click', (e) => {
+    const card = e.target.closest('.kpi-card');
+    if (card && card.dataset.metric) {
+      selectMetric(card.dataset.metric);
+    }
+  });
+
+  // Data table click delegation (sorting + store linkage)
+  document.getElementById('dataTable').addEventListener('click', (e) => {
+    const th = e.target.closest('th');
+    if (th && th.dataset.sort) {
+      sortTable(th.dataset.sort);
+      return;
+    }
+    const tr = e.target.closest('tr');
+    if (tr && tr.dataset.store) {
+      selectStoreFromRow(tr.dataset.store);
+    }
+  });
+
+  // Sheet tab click delegation
+  document.getElementById('sheetTabs').addEventListener('click', (e) => {
+    const tab = e.target.closest('.sheet-tab');
+    if (tab && tab.dataset.sheet) {
+      switchSheet(tab.dataset.sheet);
+    }
+  });
+}
+
+// 库加载完成回调
+function onLibsReady() {
+  updateLibStatus(true);
+  console.log('XLSX version:', XLSX.version);
+  console.log('Chart.js version:', Chart.version);
+}
+
+function onLibsError(failed) {
+  updateLibStatus(false, failed);
+}
+
+function updateLibStatus(ok, failed) {
+  var status = document.getElementById('libStatus');
+  if (!status) return;
+  if (ok) {
+    status.innerHTML = '✓ 依赖库已就绪，可以上传 Excel 文件了';
+    status.style.color = 'var(--accent-green)';
+  } else {
+    var msg = '⚠ 以下库加载失败: ' + (failed ? failed.join(', ') : '未知') + '<br>请刷新页面重试';
+    status.innerHTML = msg;
+    status.style.color = 'var(--accent-red)';
+  }
+}
+
+// 库加载超时检测
+setTimeout(function() {
+  var xlsxOk = typeof XLSX !== 'undefined';
+  var chartOk = typeof Chart !== 'undefined';
+  if (!xlsxOk || !chartOk) {
+    var status = document.getElementById('libStatus');
+    if (status && status.innerHTML.includes('正在加载')) {
+      var missing = [];
+      if (!xlsxOk) missing.push('SheetJS');
+      if (!chartOk) missing.push('Chart.js');
+      status.innerHTML = '⚠ 加载超时: ' + missing.join(', ') + '<br>请检查 assets 目录或刷新页面';
+      status.style.color = 'var(--accent-red)';
+    }
+  }
+}, 15000);
+
+// Start
+init();
+</script>
+</body>
+</html>
